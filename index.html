@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f6feb" />
+  <title>TaskHub</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>TaskHub</h1>
+    <button id="syncBtn" class="sync" title="Sync now"><span id="syncDot" class="dot"></span><span id="syncText">offline</span></button>
+    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="review">Review <span class="badge" id="reviewCount"></span></button>
+    <button data-view="today">Today <span class="badge" id="todayCount"></span></button>
+    <button data-view="upcoming">Upcoming</button>
+    <button data-view="anytime">Anytime</button>
+    <button data-view="done">Done</button>
+  </nav>
+
+  <main>
+    <form id="quickAdd" class="quick-add" autocomplete="off">
+      <input id="quickInput" placeholder='Add a task… e.g. "email prof about extension fri !1 #school"' />
+      <button type="submit">Add</button>
+      <button type="button" id="extractBtn" class="secondary" title="Paste an email or conversation and pull tasks out of it">✨ Extract</button>
+    </form>
+    <p class="hint" id="parseHint"></p>
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="empty" hidden></p>
+  </main>
+
+  <!-- Edit task -->
+  <dialog id="editDlg">
+    <form method="dialog" id="editForm">
+      <h2>Edit task</h2>
+      <label>Title <input name="title" required /></label>
+      <label>Notes <textarea name="notes" rows="4"></textarea></label>
+      <div class="row">
+        <label>Due <input name="due" type="date" /></label>
+        <label>Priority
+          <select name="priority">
+            <option value="1">P1 – urgent</option>
+            <option value="2">P2 – high</option>
+            <option value="3">P3 – normal</option>
+            <option value="4">P4 – low</option>
+          </select>
+        </label>
+      </div>
+      <label>Tags (comma separated) <input name="tags" /></label>
+      <p class="source" id="editSource"></p>
+      <div class="actions">
+        <button value="delete" class="danger" formnovalidate>Delete</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="secondary">Cancel</button>
+        <button value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Extract tasks from text -->
+  <dialog id="extractDlg">
+    <form method="dialog" id="extractForm">
+      <h2>Extract tasks</h2>
+      <p class="muted">Paste an email, chat, or meeting notes. Claude will suggest tasks you can accept.</p>
+      <textarea id="extractText" rows="8" placeholder="Paste text here…"></textarea>
+      <div id="extractResults"></div>
+      <p id="extractStatus" class="muted"></p>
+      <div class="actions">
+        <button type="button" id="addRawBtn" class="secondary">Add as one task</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="secondary">Close</button>
+        <button type="button" id="runExtractBtn">✨ Extract</button>
+        <button type="button" id="acceptExtractBtn" hidden>Add selected</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="settingsDlg">
+    <form method="dialog" id="settingsForm">
+      <h2>Settings</h2>
+      <p class="muted">Tasks are stored as a JSON file in a <b>private</b> GitHub repo. Settings stay on this device only.</p>
+      <label>GitHub owner <input name="owner" placeholder="your-username" required /></label>
+      <label>Data repo <input name="repo" placeholder="taskhub-data" required /></label>
+      <div class="row">
+        <label>Branch <input name="branch" placeholder="main" /></label>
+        <label>File path <input name="path" placeholder="tasks.json" /></label>
+      </div>
+      <label>GitHub token (fine-grained, Contents: read &amp; write on the data repo only)
+        <input name="token" type="password" placeholder="github_pat_…" required />
+      </label>
+      <label>Anthropic API key (optional, enables ✨ Extract)
+        <input name="anthropicKey" type="password" placeholder="sk-ant-…" />
+      </label>
+      <div class="actions">
+        <button type="button" id="exportBtn" class="secondary">Export JSON</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="secondary">Cancel</button>
+        <button value="save">Save &amp; sync</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
