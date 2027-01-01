@@ -61,7 +61,9 @@ object PhoneActions {
                 params.put(JSONObject()
                     .put("name", name)
                     .put("label", p.optString("label").ifBlank { name }.take(40))
-                    .put("pattern", validPattern(p.optString("pattern")))
+                    .put("pattern", p.optString("pattern").also {
+                        require(it.length <= 200 && runCatching { Regex(it) }.isSuccess) { "\"$label\": the allowed pattern for $name isn't a valid pattern." }
+                    }.ifBlank { DEFAULT_PATTERN })
                     .put("default", p.optString("default").take(200)))
             }
             clean.put(JSONObject()
@@ -87,7 +89,8 @@ object PhoneActions {
             val value = if (given.has(name)) given.optString(name) else p.optString("default")
             val ok = !value.contains('\n') && !value.contains('\r') &&
                 try { Regex(validPattern(p.optString("pattern"))).matches(value) } catch (e: Exception) { false }
-            if (!ok) return done(Termux.result("rejected", null, "", "\"$value\" isn't allowed for ${p.optString("label", name)}."))
+            if (!ok) return done(Termux.result("rejected", null, "",
+                if (value.isEmpty()) "${p.optString("label", name)} is needed." else "\"${value.take(60)}\" isn't allowed for ${p.optString("label", name)}."))
             // Values reach the command as environment variables, never as command text.
             script.append("export P_").append(name.uppercase()).append('=').append(quote(value)).append("; ")
         }

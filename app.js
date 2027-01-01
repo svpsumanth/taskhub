@@ -248,7 +248,7 @@ function parseQuick(input) {
     text = text.replace(/\s(daily|weekdays|weekly|monthly|yearly|annually)\s*$/i, (_, w) => { repeat = w.toLowerCase() === "annually" ? "yearly" : w.toLowerCase(); return " "; });
   }
 
-  const title = text.replace(/\s+/g, " ").replace(/\s+([.,;:!?)])/g, "$1").replace(/^[\s.,;:]+|[\s,;:]+$/g, "").trim();
+  const title = text.replace(/\s+/g, " ").replace(/\s+([.,;:!?)])(?=\s|$)/g, "$1").replace(/^[\s.,;:]+|[\s,;:]+$/g, "").trim();
   if (repeat && !due) due = firstDue(repeat);
   return { title, due, priority, tags, repeat };
 }
@@ -1311,7 +1311,9 @@ function handleShare() {
 }
 function takeShare({ title = "", text = "", url = "" }) {
   // Android puts the message in `text`; `title` is usually just a subject line.
-  const body = [text || title, url && !text.includes(url) ? url : ""].filter(Boolean).join("\n");
+  // A shared page is often nothing but its link; the subject is then the only readable name for it.
+  const onlyLink = /^https?:\/\/\S+$/.test(text.trim());
+  const body = [onlyLink && title && title !== text ? title : "", text || title, url && !text.includes(url) ? url : ""].filter(Boolean).join("\n");
   openExtract(body, { type: "share", label: "shared", ...(safeUrl(url) ? { url } : {}) });
 }
 
@@ -1372,15 +1374,17 @@ if (isNative()) {
   const remindStatus = (text, kind = "") => setStatus($("#remindStatus"), text, kind);
   $("#remindToggle").onchange = async (e) => {
     try {
-      const r = await call("reminders.enable", { on: e.target.checked });
+      const wanted = e.target.checked;
+      const r = await call("reminders.enable", { on: wanted });
       e.target.checked = r.enabled;
-      remindStatus(e.target.checked && !r.enabled ? "Notifications are turned off for TaskHub in Android's settings." : "", "bad");
+      remindStatus(wanted && !r.enabled ? "Android isn't letting TaskHub show notifications. Allow them for TaskHub in the phone's Settings, under Apps, then switch this on again." : "", "bad");
     } catch (err) { e.target.checked = false; remindStatus(err.message, "bad"); }
   };
   $("#remindTest").onclick = async () => {
     try {
       const r = await call("reminders.test");
-      remindStatus(!r.allowed ? "Notifications are turned off for TaskHub in Android's settings." : r.shown ? "" : "Nothing is due today, so there is nothing to show.", r.allowed ? "" : "bad");
+      remindStatus(!r.allowed ? "Android isn't letting TaskHub show notifications. Allow them for TaskHub in the phone's Settings, under Apps."
+        : r.shown ? "Sent. Pull down the notification shade to see it." : "Nothing is due today, so there is nothing to show.", r.allowed ? "" : "bad");
     } catch (err) { remindStatus(err.message, "bad"); }
   };
   call("ready").then((info) => {

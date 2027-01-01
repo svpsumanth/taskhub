@@ -385,7 +385,8 @@ export function createHub(app) {
 
   // ---------- Activity ----------
   function activityHTML() {
-    if (!app.configured()) return needConnect("Activity shows what your devices have run.");
+    // Runs on this phone are kept on the phone, so they show without GitHub too.
+    if (!app.configured() && !activity.length && !isNative()) return needConnect("Activity shows what your devices have run.");
     if (!activity.length) {
       return `<div class="panel center"><div class="orb">${ic("activity")}</div><h2>Nothing has run yet</h2>
         <p class="muted">When you press an action on one of your devices, its result is kept here.</p>

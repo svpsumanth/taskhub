@@ -303,7 +303,43 @@ key; an update must be signed with the same key or the phone refuses it.
 missing) load the web app with a stand-in for the phone side, for browser
 tests of everything that goes through the bridge.
 
+### Tested in an emulator (2027-01-01, Android 16, `aosp_atd` image, no Google services)
+Passed: app opens from bundled files; bridge (`ready`, `phone.device`,
+`connector.status`); add a task, kept across a restart; all five tabs; back
+button (dialog, then Home, then leaves the app); dark mode; share into the app
+while open and while closed; the Claude and ChatGPT sign-in screens load,
+"Pull tasks from this chat" and Done return; reminder permission refused and
+allowed, test notification posted with the due tasks, daily job scheduled.
+Termux (official 0.118.3 debug build): the Allow prompt, then Uptime, Free
+storage and Ping through the app's own dialog; a failing command, a timeout,
+two runs at once, long output, Termux closed beforehand, and the
+`allow-external-apps` setting off. Hostile values (`$(id)`, quotes, `;`) came
+back as plain text; a value outside its pattern, a missing value, an unknown
+action and a bad action list were refused on the phone side.
+
+Fixed from that run: Termux is started with `startForegroundService` (a plain
+`startService` was refused whenever Termux was closed); long output keeps its
+end, not its start; an invalid value pattern is refused on save; readable
+messages for Termux refusing, a signed-out chat site, no Google Play services
+and no file picker; Activity shows phone runs without GitHub; the reminder
+switch says why it turned itself off; a shared bare link keeps its subject.
+
+Not tested, because the emulator can't: signing in to the chat sites and
+"Recent chats" with a real session, Gemini sign-in (needs Google Play services
+and the user's Cloud project), dictation, saving an Export file, the status
+bar area (the image has no system bars), SSH from Termux, a real phone.
+Lint was not run (its tooling wasn't downloaded).
+
+Emulator notes: `~/.android/avd/taskhub.avd`, started with
+`emulator -avd taskhub -no-window -no-audio`. The `aosp_atd` image draws
+nothing until `adb shell setprop debug.hwui.drawing_enabled 1` and an app
+restart. The WebView can be driven over Chrome DevTools after
+`adb forward tcp:9333 localabstract:webview_devtools_remote_<app pid>`.
+
 ### Next
-1. Build the Android app as designed above.
-2. Try "Sign in with Google" with a real client ID (untested against Google).
-3. Run the runner on a real phone or laptop as a device.
+1. Install the APK on the user's phone and try Termux, a chat-site sign-in and
+   "Recent chats" there.
+2. Try "Sign in with Google" with a real client ID, on the web and in the app
+   (untested against Google).
+3. Run the runner on a real laptop or server as a device.
+4. Later: notification listener, widget, background sync, built-in SSH.

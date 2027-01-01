@@ -167,6 +167,9 @@ The app file is `android/app/build/outputs/apk/debug/app-debug.apk`. Copy it
 to the phone and open it (Android asks you to allow installing from that
 source), or with the phone plugged in: `adb install -r <that file>`.
 
+It has been run in an Android 16 emulator with Termux, not yet on a real
+phone. Signing in to the chat sites and to Google could not be tried there.
+
 Not in this version: reading other apps' notifications, a home-screen widget,
 syncing while the app is closed, and built-in SSH without Termux.
 

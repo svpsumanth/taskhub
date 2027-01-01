@@ -54,6 +54,7 @@ object Connectors {
     private val scripts = mapOf(
         "claude.list" to """
             const orgs = await (await fetch('/api/organizations')).json();
+            if (!Array.isArray(orgs) || !orgs.length) throw new Error('not signed in');
             const org = (orgs.find(o => (o.capabilities || []).includes('chat')) || orgs[0]).uuid;
             const r = await fetch('/api/organizations/' + org + '/chat_conversations?limit=40');
             if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -61,6 +62,7 @@ object Connectors {
         """,
         "claude.get" to """
             const orgs = await (await fetch('/api/organizations')).json();
+            if (!Array.isArray(orgs) || !orgs.length) throw new Error('not signed in');
             const org = (orgs.find(o => (o.capabilities || []).includes('chat')) || orgs[0]).uuid;
             const r = await fetch('/api/organizations/' + org + '/chat_conversations/ID?tree=True&rendering_mode=messages&render_all_tools=true');
             if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -81,6 +83,12 @@ object Connectors {
             return await r.text();
         """,
     )
+    private fun explain(s: Service, error: String): String = when {
+        error == "not signed in" || error == "HTTP 401" || error == "HTTP 403" ->
+            "${s.label} wants you to sign in again. Press Open, sign in, then try once more."
+        else -> "${s.label} didn't answer the way the app expects (${error.take(80)}). Open the chat and use \"Pull tasks from this chat\" instead."
+    }
+
     private val CHAT_ID = Regex("^[A-Za-z0-9-]{8,80}$")
 
     /**
@@ -114,7 +122,7 @@ object Connectors {
             if (!isMainFrame) return@addWebMessageListener
             val m = try { JSONObject(message.data ?: "") } catch (e: Exception) { return@addWebMessageListener }
             if (m.optString("nonce") != nonce) return@addWebMessageListener
-            if (m.optBoolean("ok")) finish(m.optString("data"), null) else finish(null, m.optString("error", "failed"))
+            if (m.optBoolean("ok")) finish(m.optString("data"), null) else finish(null, explain(s, m.optString("error")))
         }
         var started = false
         web.webViewClient = object : WebViewClient() {

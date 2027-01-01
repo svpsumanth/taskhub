@@ -39,7 +39,8 @@ object Termux {
     fun result(status: String, exit: Int?, output: String, reason: String): JSONObject = JSONObject()
         .put("status", status)
         .put("exit_code", exit ?: JSONObject.NULL)
-        .put("output", output.take(KEEP_OUTPUT))
+        // The end of long output is the useful part (totals, errors, the last lines of a log).
+        .put("output", if (output.length > KEEP_OUTPUT) "… earlier output not shown …\n" + output.takeLast(KEEP_OUTPUT) else output)
         .put("reason", reason)
         .put("finished", Instant.now().toString())
 
@@ -64,10 +65,12 @@ object Termux {
 
         waiting[id] = done
         try {
-            ctx.startService(intent)
+            // Termux is usually closed when an action is pressed. A plain startService is refused
+            // for an app that isn't running; Termux's service goes to the foreground by itself.
+            ctx.startForegroundService(intent)
         } catch (e: Exception) {
             waiting.remove(id)
-            return done(result("failed", null, "", "Couldn't reach Termux: ${e.message ?: e.javaClass.simpleName}"))
+            return done(result("failed", null, "", "Couldn't start Termux. Open Termux once, then try again. (${e.javaClass.simpleName})"))
         }
         main.postDelayed({
             waiting.remove(id)?.invoke(result("no-response", null, "",
@@ -86,7 +89,7 @@ object Termux {
             val err = b.getInt("err", Activity.RESULT_OK)
             val exit = if (b.containsKey("exitCode")) b.getInt("exitCode") else null
             when {
-                err != Activity.RESULT_OK -> result("failed", exit, out, b.getString("errmsg").orEmpty().lineSequence().firstOrNull().orEmpty().ifBlank { "Termux refused the command." })
+                err != Activity.RESULT_OK -> result("failed", exit, out, refusal(b.getString("errmsg").orEmpty()))
                 exit == 0 -> result("ok", 0, out, "")
                 exit == 124 -> result("timeout", exit, out, "")
                 else -> result("failed", exit, out, "")
@@ -94,6 +97,17 @@ object Termux {
         }
         main.post { done(res) }
     }
+}
+
+/** Termux explains a refusal in several marked-up lines. Keeps the sentence that says why. */
+private fun refusal(message: String): String {
+    if (message.contains("allow-external-apps")) {
+        return "Termux isn't set to take commands from other apps yet. Do the one-time setting shown under this phone's actions, then try again."
+    }
+    val why = message.lineSequence().map { it.replace("`", "").trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("Error Code") && !it.startsWith("Error Message") }
+        .joinToString(" ").take(300)
+    return why.ifBlank { "Termux refused the command." }
 }
 
 class TermuxResultReceiver : BroadcastReceiver() {

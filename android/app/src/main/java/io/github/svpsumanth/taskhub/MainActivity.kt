@@ -307,10 +307,15 @@ class MainActivity : ComponentActivity() {
                 ok(id, JSONObject().put("saved", true))
             } catch (e: Exception) { fail(id, "Couldn't save the file.") }
         }
-        launcher.launch(Intent(Intent.ACTION_CREATE_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(args.optString("mime", "text/plain"))
-            .putExtra(Intent.EXTRA_TITLE, args.optString("name", "taskhub.txt")))
+        try {
+            launcher.launch(Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(args.optString("mime", "text/plain"))
+                .putExtra(Intent.EXTRA_TITLE, args.optString("name", "taskhub.txt")))
+        } catch (e: ActivityNotFoundException) {
+            onResult = null
+            fail(id, "This phone has no file picker to choose where to save.")
+        }
     }
 
     private fun dictate(id: Int) {
@@ -355,6 +360,7 @@ class MainActivity : ComponentActivity() {
         10 -> "Google doesn't know this app yet. Finish the one-time setup in Settings; the package name and SHA-1 must match exactly."
         7 -> "Couldn't reach Google. Check your connection."
         16, 12501 -> "Google sign-in was cancelled."
+        17, 1, 2, 3, 9 -> "This phone has no working Google Play services, so Google sign-in can't run here. Use a Gemini key instead."
         else -> "Google refused the sign-in (code ${e.statusCode})."
     }
 
