@@ -304,7 +304,7 @@ function render() {
   const gs = groups().filter(([, l]) => l.length);
   $("#list").innerHTML = gs.map(([name, l]) => `<li class="group">${esc(name)} · ${l.length}</li>${l.map(taskHTML).join("")}`).join("");
   $("#empty").hidden = gs.length > 0;
-  $("#empty").textContent = configured() ? EMPTY[view] : "Open Settings (gear icon) to connect your GitHub data repo.";
+  $("#empty").textContent = configured() ? EMPTY[view] : "Open Settings (gear icon) to connect your GitHub.";
 }
 
 // ---------- events ----------
@@ -397,21 +397,112 @@ $("#editDlg").addEventListener("close", () => {
   editing = null;
 });
 
-// settings dialog
+// settings / first-run setup
+const SETTING_KEYS = ["owner", "repo", "branch", "path", "token", "anthropicKey"];
+const DATA_TEMPLATE = ["README.md", "INGEST.md", "scripts/add_suggestions.py"];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 function openSettings() {
   const f = $("#settingsForm");
-  for (const k of ["owner", "repo", "branch", "path", "token", "anthropicKey"]) f[k].value = settings[k] || "";
+  for (const k of SETTING_KEYS) f[k].value = settings[k] || "";
+  $("#setupStatus").textContent = "";
   $("#settingsDlg").showModal();
 }
 $("#settingsBtn").onclick = openSettings;
-$("#settingsDlg").addEventListener("close", () => {
-  if ($("#settingsDlg").returnValue !== "save") return;
+
+async function gh(token, path, opts = {}) {
+  const res = await fetch("https://api.github.com" + path, {
+    ...opts,
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+  });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  return { status: res.status, ok: res.ok, data };
+}
+
+// Check the token, create the private data repo if needed, and seed it.
+async function connectGitHub(cfg, say) {
+  say("Checking token…");
+  const me = await gh(cfg.token, "/user");
+  if (me.status === 401) throw new Error("GitHub rejected that token. Check that it was copied in full and hasn't expired.");
+  if (!me.ok) throw new Error(`Couldn't reach GitHub (${me.status}).`);
+  const login = me.data.login;
+  cfg.owner = cfg.owner || login;
+  cfg.repo = cfg.repo || "taskhub-data";
+  const repoPath = `/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`;
+
+  let repo = await gh(cfg.token, repoPath);
+  let created = false;
+  if (repo.status === 404) {
+    if (cfg.owner.toLowerCase() !== login.toLowerCase()) throw new Error(`Repo ${cfg.owner}/${cfg.repo} not found, and TaskHub can only create repos in your own account (${login}).`);
+    say(`Creating private repo ${cfg.owner}/${cfg.repo}…`);
+    const made = await gh(cfg.token, "/user/repos", {
+      method: "POST",
+      body: JSON.stringify({ name: cfg.repo, private: true, auto_init: true, description: "TaskHub data (private). Managed by the TaskHub app." }),
+    });
+    if (!made.ok) {
+      throw new Error(
+        made.status === 403 || made.status === 404
+          ? `This token isn't allowed to create repos. Use the "Create a GitHub token" link above, or create a private repo named "${cfg.repo}" yourself and press Connect again.`
+          : `Couldn't create the repo (${made.status}): ${made.data?.message || ""}`
+      );
+    }
+    repo = made;
+    created = true;
+  } else if (!repo.ok) {
+    throw new Error(`Couldn't open ${cfg.owner}/${cfg.repo} (${repo.status}). Does the token have access to it?`);
+  }
+  if (!repo.data.private && !confirm(`${cfg.owner}/${cfg.repo} is PUBLIC, so anyone could read your tasks. Use it anyway?`)) {
+    throw new Error("Cancelled. Make the repo private on GitHub, or choose another name under Advanced.");
+  }
+
+  // Seed helper files (ingest instructions + script). Only fills in missing
+  // files, except that a freshly created repo's auto-generated README is replaced.
+  say("Setting up the repo…");
+  for (const file of DATA_TEMPLATE) {
+    const p = `${repoPath}/contents/${file.split("/").map(encodeURIComponent).join("/")}`;
+    let existing = null;
+    for (let i = 0; i < 5; i++) {
+      existing = await gh(cfg.token, p + (cfg.branch ? `?ref=${encodeURIComponent(cfg.branch)}` : ""));
+      if (existing.status !== 409) break;
+      await sleep(1000); // a brand-new repo can take a moment to become writable
+    }
+    if (existing.ok && !(created && file === "README.md")) continue;
+    const res = await fetch(`data-template/${file}`, { cache: "no-store" });
+    if (!res.ok) continue;
+    const body = { message: `taskhub: add ${file}`, content: b64encode(await res.text()), ...(existing.ok ? { sha: existing.data.sha } : {}), ...(cfg.branch ? { branch: cfg.branch } : {}) };
+    for (let i = 0; i < 5; i++) {
+      const put = await gh(cfg.token, p, { method: "PUT", body: JSON.stringify(body) });
+      if (put.ok) break;
+      if (put.status === 403) throw new Error("This token can read the repo but not write to it. It needs Contents: Read and write.");
+      await sleep(1000);
+    }
+  }
+  return { ...cfg, created };
+}
+
+$("#connectBtn").onclick = async () => {
   const f = $("#settingsForm");
-  for (const k of ["owner", "repo", "branch", "path", "token", "anthropicKey"]) settings[k] = f[k].value.trim();
-  localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
-  render();
-  sync();
-});
+  const cfg = Object.fromEntries(SETTING_KEYS.map((k) => [k, f[k].value.trim()]));
+  const say = (m) => ($("#setupStatus").textContent = m);
+  if (!cfg.token) { say("Paste a GitHub token first."); f.token.focus(); return; }
+  $("#connectBtn").disabled = true;
+  try {
+    const done = await connectGitHub(cfg, say);
+    delete done.created;
+    settings = done;
+    localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
+    $("#settingsDlg").close();
+    toast(`Connected to ${settings.owner}/${settings.repo}`);
+    render();
+    sync();
+  } catch (err) {
+    console.error(err);
+    say(err.message || String(err));
+  } finally {
+    $("#connectBtn").disabled = false;
+  }
+};
 $("#exportBtn").onclick = () => {
   const blob = new Blob([serialize(tasks)], { type: "application/json" });
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "tasks.json" });

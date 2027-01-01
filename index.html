@@ -85,25 +85,34 @@
   <!-- Settings -->
   <dialog id="settingsDlg">
     <form method="dialog" id="settingsForm">
-      <h2>Settings</h2>
-      <p class="muted">Tasks are stored as a JSON file in a <b>private</b> GitHub repo. Settings stay on this device only.</p>
-      <label>GitHub owner <input name="owner" placeholder="your-username" required /></label>
-      <label>Data repo <input name="repo" placeholder="taskhub-data" required /></label>
-      <div class="row">
-        <label>Branch <input name="branch" placeholder="main" /></label>
-        <label>File path <input name="path" placeholder="tasks.json" /></label>
-      </div>
-      <label>GitHub token (fine-grained, Contents: read &amp; write on the data repo only)
-        <input name="token" type="password" placeholder="github_pat_…" required />
+      <h2>Connect your GitHub</h2>
+      <p class="muted">TaskHub keeps your tasks in a <b>private</b> repo in your own GitHub account, which it creates for you. No other server is involved. These settings stay on this device.</p>
+      <ol class="steps">
+        <li><a id="tokenLink" href="https://github.com/settings/tokens/new?scopes=repo&amp;description=TaskHub" target="_blank" rel="noopener">Create a GitHub token</a>. The permissions are already filled in. Choose an expiration, then click <b>Generate token</b>.</li>
+        <li>Copy the token and paste it here:</li>
+      </ol>
+      <label>GitHub token
+        <input name="token" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off" />
       </label>
+      <details>
+        <summary class="muted">Advanced</summary>
+        <label>Account (leave blank to use the token's account) <input name="owner" placeholder="auto" /></label>
+        <label>Data repo name <input name="repo" placeholder="taskhub-data" /></label>
+        <div class="row">
+          <label>Branch <input name="branch" placeholder="default branch" /></label>
+          <label>File path <input name="path" placeholder="tasks.json" /></label>
+        </div>
+        <p class="muted">Prefer a narrower token? Create the private repo yourself, then use a fine-grained token with <i>Contents: Read and write</i> on that repo only.</p>
+      </details>
       <label>Anthropic API key (optional, enables ✨ Extract)
-        <input name="anthropicKey" type="password" placeholder="sk-ant-…" />
+        <input name="anthropicKey" type="password" placeholder="sk-ant-…" autocomplete="off" />
       </label>
+      <p id="setupStatus" class="muted" role="status"></p>
       <div class="actions">
         <button type="button" id="exportBtn" class="secondary">Export JSON</button>
         <span class="spacer"></span>
         <button value="cancel" formnovalidate class="secondary">Cancel</button>
-        <button value="save">Save &amp; sync</button>
+        <button type="button" id="connectBtn">Connect</button>
       </div>
     </form>
   </dialog>

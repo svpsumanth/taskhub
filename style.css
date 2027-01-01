@@ -81,3 +81,8 @@ dialog textarea { resize: vertical; }
 
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; z-index: 20; max-width: 90vw; }
 .toast button { margin-left: 10px; padding: 2px 8px; font-size: 13px; }
+.steps { padding-left: 20px; font-size: 14px; margin: 8px 0; }
+.steps li { margin: 4px 0; }
+.steps a, details a { color: var(--accent); }
+details { margin: 8px 0; }
+details summary { cursor: pointer; }

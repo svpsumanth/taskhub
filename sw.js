@@ -1,6 +1,6 @@
 // App-shell cache so TaskHub opens offline. Network-first, so updates show up
 // on the next load. GitHub and Anthropic API calls are never cached.
-const CACHE = "taskhub-v1";
+const CACHE = "taskhub-v2";
 const SHELL = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
