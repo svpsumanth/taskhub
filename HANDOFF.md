@@ -1,0 +1,128 @@
+# TaskHub: handoff notes
+
+Give these notes to a new Claude session to continue the work. The full code
+is in `taskhub.zip`, which contains this file plus the git history.
+
+## Goal (from the user)
+
+A personal to-do system that:
+- collects tasks from **email**, **meetings/conversations**, and **manual entry**
+- works on a **laptop and an Android phone**
+- uses the user's **GitHub as the "server"** (no other backend)
+- is usable by anyone: **one app repo**; each user's private data repo is
+  **created by the app** when they first connect
+
+## Architecture
+
+```
+ Sources                              Storage (user's GitHub)          Devices
+ ───────                              ───────────────────────          ───────
+ Quick add (plain English) ──┐
+ Android Share → TaskHub ────┼──► tasks.json in PRIVATE repo  ◄──►  PWA on GitHub Pages
+ ✨ Extract (Claude API) ─────┤    <user>/taskhub-data               (laptop browser,
+ Daily Claude scheduled task ┘    via GitHub Contents API            Android home screen)
+   (Gmail + Claude Meetings)
+```
+
+- **App**: static PWA with no build step and no server. Hosted from the public
+  repo `svpsumanth/taskhub` on GitHub Pages →
+  `https://svpsumanth.github.io/taskhub/`
+- **Data**: `tasks.json` in each user's private `taskhub-data` repo. Each
+  device reads and writes it with the GitHub Contents API (sha-based
+  optimistic concurrency). It merges per task id, the newest `updated` wins,
+  and it retries on a 409/422 conflict. Deletes are tombstones, purged
+  after 30 days.
+- **First-run setup**: the user clicks "Create a GitHub token"
+  (`https://github.com/settings/tokens/new?scopes=repo&description=TaskHub`)
+  and pastes the token. The app calls `GET /user`, then
+  `POST /user/repos {name: "taskhub-data", private: true, auto_init: true}`
+  if the repo is missing, and seeds it with the files in `data-template/`. It
+  warns if the repo is public. Under Advanced, a fine-grained token on a
+  repo the user created themselves also works.
+- **✨ Extract**: optional Anthropic API key stored in the browser. The app
+  loads `@anthropic-ai/sdk@1.25.0` from esm.sh and uses
+  `dangerouslyAllowBrowser`, model `claude-opus-5-6`,
+  `output_config.format` JSON schema, `effort: "low"`, and server-side
+  fallbacks (`betas: ["server-side-fallback-2026-07-01"], fallbacks: "default"`).
+  Opus 5.6 requires 30-day data retention on the Anthropic account.
+- **Email and meeting ingest**: planned as a Claude scheduled task that follows
+  `data-template/INGEST.md`. It reads Gmail and Claude Meetings, then runs
+  `scripts/add_suggestions.py` to add `status: "suggested"` tasks (deduplicated
+  by `source.ref`, e.g. `gmail:<threadId>`), and commits and pushes to the
+  data repo. The user approves suggestions in the app's **Review** tab.
+
+## Files (repo `taskhub`)
+
+| File | Purpose |
+|---|---|
+| `index.html` | UI: tabs (Review, Today, Upcoming, Anytime, Done), quick add, and dialogs for editing, ✨ Extract and Connect GitHub/settings |
+| `app.js` | All logic: state in localStorage, quick-add parser, GitHub read/write/merge/sync, first-run repo creation and seeding, rendering, Claude extraction, Android share target handling |
+| `style.css` | Styles, with automatic light/dark mode |
+| `manifest.webmanifest` | PWA manifest, including `share_target` (GET: `title`, `text`, `url`) so the app appears in Android's Share menu |
+| `sw.js` | Service worker: network-first app-shell cache so the app works offline. API calls are never cached |
+| `icons/icon.svg`, `icon-192.png`, `icon-512.png` | App icons |
+| `data-template/README.md`, `INGEST.md`, `scripts/add_suggestions.py` | Copied into each user's data repo on first connect |
+| `README.md` | User-facing setup instructions |
+| `HANDOFF.md` | This file |
+
+### Data format (`tasks.json`)
+```json
+{ "version": 1, "tasks": [ {
+  "id": "uuid", "title": "…", "notes": "…",
+  "status": "open | done | suggested | dismissed",
+  "due": "YYYY-MM-DD | null", "priority": 1-4, "tags": ["…"],
+  "source": { "type": "manual|email|meeting|share|paste", "ref": "gmail:…", "label": "…", "url": "https://…" },
+  "created": "ISO", "updated": "ISO", "completed": "ISO|null", "deleted": true /* tombstone, optional */
+} ] }
+```
+
+### Quick-add syntax
+`today/tonight`, `tomorrow/tmr`, weekday names (`fri`, `next fri`),
+`next week`, `in 3 days`, `1/15`, `2027-01-15` (each optionally after
+`by`/`due`/`on`), `!1`–`!4` or `p1`–`p4` for priority, `#tag`.
+
+## Status
+
+**Done and tested** (Playwright, against a fake GitHub API, with a simulated
+laptop and Pixel 7):
+- sync between two devices, including a forced write conflict (no edits lost)
+- suggested tasks appear in Review and can be accepted or dismissed
+- the Android share target opens the Extract dialog
+- date parsing, including trailing punctuation ("by Friday?")
+- first-run setup: bad token error, token-can't-create-repo error, the repo is
+  created private and seeded, and a second device reuses the repo without
+  changing it
+
+**Not yet tested**: the real GitHub API, and ✨ Extract against the real
+Claude API (needs a key).
+
+**Blockers hit in the first session**:
+- The cloud session couldn't create GitHub repos: its GitHub access only
+  covers repos attached to the session.
+- Remote Control is disabled by the user's organization, so the session
+  couldn't run commands on the user's laptop.
+- The Telegram connector failed to connect, so Telegram isn't used.
+
+## Next steps
+
+1. **Create and push the app repo** (the user does this, or a session that has
+   `gh` access):
+   ```bash
+   cd taskhub
+   gh auth login
+   gh repo create taskhub --public --source . --push
+   gh api -X POST repos/svpsumanth/taskhub/pages -f "source[branch]=main" -f "source[path]=/"
+   ```
+   In a cloud session: have the user create an empty `svpsumanth/taskhub`
+   on github.com, attach it with `add_repo`, then push the code from the zip.
+2. Open `https://svpsumanth.github.io/taskhub/` on the laptop, then on the
+   Android phone (Chrome ⋮ → Install app), and connect with a token. This
+   creates `svpsumanth/taskhub-data` (private).
+3. **Daily ingest**: attach `svpsumanth/taskhub-data` to a session, then
+   create a Claude scheduled task (fresh session on each run, Gmail and
+   Meetings connectors, data repo as the source) whose prompt is "Follow
+   INGEST.md in this repo." Ask the user what time it should run first.
+4. Ideas for later: a real "Sign in with GitHub" button (needs a small OAuth
+   proxy, e.g. a Cloudflare Worker, because GitHub's OAuth token exchange
+   doesn't support CORS), push notifications, recurring tasks, and archiving
+   done tasks when `tasks.json` grows large.
