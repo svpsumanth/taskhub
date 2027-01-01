@@ -1,6 +1,6 @@
 # Hub plan
 
-**Status:** releases 1 and 2 are built (hub shell, Connections, Devices with
+**Status:** releases 1 to 3 are built (hub shell, Connections, Devices with
 the runner, Activity, the assistant, AI-chat import). The Android app is not
 built yet. See the build order at the end.
 
@@ -195,8 +195,8 @@ unknown apps" allowed, since this won't come from the Play Store.
    Termux, with signed requests and a per-device allow-list.
 2. **Done: in-app assistant** (brain A) that manages tasks and proposes
    device actions for approval, and import of exported AI chats into Extract.
-3. **Task power features:** recurring tasks, search and filters, snooze,
-   GitHub issues and pull requests as tasks, voice capture.
+3. **Done: task features:** repeating tasks, search, snooze, GitHub issues
+   and pull requests as suggestions, dictation.
 4. **Claude-app jobs** (brain B): reply drafts, morning plan, more mailboxes.
 5. **Android app.** Start by prototyping one sign-in connector (see above);
    its result decides how much of the rest moves into the native app.

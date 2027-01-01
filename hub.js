@@ -172,6 +172,53 @@ export function createHub(app) {
     refresh();
   }
 
+  // ---------- GitHub issues and review requests as suggestions ----------
+  let inboxBusy = false;
+  async function checkGithubInbox(force = false) {
+    const s = app.settings(), m = app.meta();
+    if (!app.configured() || !s.githubInbox || inboxBusy) return null;
+    if (!force && m.ghInboxAt && Date.now() - m.ghInboxAt < 30 * 60e3) return null;
+    inboxBusy = true;
+    try {
+      const [assigned, reviews] = await Promise.all([
+        gh(s.token, "/issues?filter=assigned&state=open&per_page=50"),
+        gh(s.token, `/search/issues?q=${encodeURIComponent("is:open is:pr review-requested:@me archived:false")}&per_page=30`),
+      ]);
+      if (!assigned.ok && !reviews.ok) throw new Error(`GitHub said ${assigned.status}`);
+      const found = [
+        ...(Array.isArray(assigned.data) ? assigned.data : []).map((i) => ({ i, review: false })),
+        ...(Array.isArray(reviews.data?.items) ? reviews.data.items : []).map((i) => ({ i, review: true })),
+      ];
+      const known = new Set(app.allTasks().map((t) => t.source?.ref).filter(Boolean));
+      let added = 0;
+      for (const { i, review } of found) {
+        const repo = (i.repository?.full_name || String(i.repository_url || "").split("/repos/")[1] || "").trim();
+        if (!repo || !i.number || !i.title) continue;
+        const ref = `github:${repo}#${i.number}${review ? ":review" : ""}`;
+        if (known.has(ref)) continue;
+        known.add(ref);
+        const isPR = Boolean(i.pull_request);
+        app.addTask({
+          title: `${review ? "Review" : isPR ? "Finish" : "Fix"}: ${String(i.title).slice(0, 140)}`,
+          notes: `${repo}#${i.number}\n${i.html_url || ""}`,
+          status: "suggested", priority: 3, tags: ["github"],
+          source: { type: "github", label: `${repo}#${i.number}`, ref, url: i.html_url || "" },
+        });
+        added++;
+      }
+      m.ghInboxAt = Date.now(); m.ghInboxError = "";
+      app.saveMeta();
+      return added;
+    } catch (err) {
+      m.ghInboxError = err instanceof TypeError ? "Couldn't reach GitHub." : String(err.message || err);
+      app.saveMeta();
+      return null;
+    } finally {
+      inboxBusy = false;
+      if (shown === "connections") draw();
+    }
+  }
+
   // ---------- rendering helpers ----------
   function ago(isoTime) {
     const ms = Date.now() - Date.parse(isoTime);
@@ -298,6 +345,11 @@ export function createHub(app) {
       <div class="panel list">${row("github", "GitHub", on ? `${s.owner}/${s.repo} · ${m.private === false ? "public" : "private"} repo` : "Holds your tasks and links your devices",
         on ? ["good", "Connected"] : ["", "Not connected"], btn(on ? "Manage" : "Connect", 'data-hub="settings"'))}</div>
 
+      ${on ? `<div class="panel list">${row("inbox", "GitHub issues and review requests",
+        s.githubInbox ? (m.ghInboxError || (m.ghInboxAt ? `Checked ${ago(new Date(m.ghInboxAt).toISOString())}. New ones appear in Review.` : "Checking…")) : "Issues assigned to you and pull requests waiting for your review become suggestions",
+        s.githubInbox ? ["good", "On"] : ["", "Off"],
+        (s.githubInbox ? btn("Check now", 'data-hub="inbox-check"') : "") + btn(s.githubInbox ? "Turn off" : "Turn on", 'data-hub="inbox-toggle"'))}</div>` : ""}
+
       <div class="section-head"><h2>Mail, calendar and meetings</h2><span class="muted">read by your Claude app</span></div>
       <div class="panel list">
         ${row("mail", "Gmail", "Messages that need something from you become suggestions", claudeStatus, claudeBtn)}
@@ -376,6 +428,17 @@ export function createHub(app) {
         if (confirm("Forget the pairing code in this browser? Your devices keep theirs; you can paste it back in later.")) { localStorage.removeItem(LS_KEY); refresh(); }
         break;
       case "refresh-devices": loadDevices(true); break;
+      case "inbox-toggle": {
+        const s = app.settings();
+        s.githubInbox = !s.githubInbox;
+        app.saveSettings();
+        draw();
+        if (s.githubInbox) checkGithubInbox(true).then((n) => { if (n != null) toast(n ? `${plural(n, "suggestion")} added to Review` : "Nothing new on GitHub"); });
+        break;
+      }
+      case "inbox-check":
+        checkGithubInbox(true).then((n) => toast(n == null ? "Couldn't check GitHub" : n ? `${plural(n, "suggestion")} added to Review` : "Nothing new on GitHub"));
+        break;
       case "run": startRun(d.device, d.action); break;
       case "save-task": {
         const en = activity.find((x) => x.id === d.id);
@@ -435,6 +498,7 @@ export function createHub(app) {
     // For the assistant (release 2): what exists and how to run it.
     listDevices: () => devices.map((d) => ({ name: d.name, online: isOnline(d), actions: d.actions })),
     isPaired: () => Boolean(pairingCode()),
+    checkGithubInbox,
     statusText,
     recentActivity: (n) => activity.slice(0, n).map((e) => ({ device: e.device, action: e.action, label: e.label, status: e.status, when: e.finished || e.created, output: (e.output || "").slice(0, 600) })),
     runAction,

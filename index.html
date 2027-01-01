@@ -51,6 +51,7 @@
       <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></symbol>
       <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
       <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#logoGrad)" stroke="none"/><path d="m9.5 16.5 4.4 4.4 8.6-9.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b7bf2"/><stop offset="1" stop-color="#4a4ac8"/></linearGradient>
     </defs>
@@ -68,6 +69,7 @@
         <button data-view="upcoming"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="lbl">Upcoming</span><span class="count" data-count="upcoming"></span></button>
         <button data-view="anytime"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span class="lbl">Anytime</span><span class="count" data-count="anytime"></span></button>
         <button data-view="done"><svg class="ic" aria-hidden="true"><use href="#i-check-circle"/></svg><span class="lbl">Done</span></button>
+        <button data-view="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="lbl">Search</span></button>
         <div class="nav-label">Hub</div>
         <button data-view="devices"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><span class="lbl">Devices</span><span class="count" data-count="devices"></span></button>
         <button data-view="activity"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg><span class="lbl">Activity</span></button>
@@ -98,6 +100,7 @@
           <button data-view="upcoming">Upcoming</button>
           <button data-view="anytime">Anytime</button>
           <button data-view="done">Done</button>
+          <button data-view="search" aria-label="Search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
         </nav>
 
         <div id="banner" class="banner" hidden>
@@ -109,10 +112,15 @@
         <form id="quickAdd" class="composer" autocomplete="off">
           <svg class="ic plus" aria-hidden="true"><use href="#i-plus"/></svg>
           <input id="quickInput" aria-label="Add a task" enterkeyhint="done" placeholder="Add a task…  e.g. email prof about extension fri !1 #school" />
+          <button type="button" id="micBtn" class="icon-btn" aria-label="Dictate a task" title="Dictate a task" hidden><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></button>
           <button type="button" id="extractBtn" class="btn ghost sm" title="Paste an email or conversation and pull the tasks out of it"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span class="lbl">Extract</span></button>
           <button type="submit" class="send" aria-label="Add task"><svg class="ic" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
         </form>
         <div class="hint" id="parseHint" aria-live="polite"></div>
+        <div id="searchRow" class="composer" hidden>
+          <svg class="ic plus" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="searchInput" type="search" aria-label="Search tasks" placeholder="Search titles, notes and #tags" autocomplete="off" />
+        </div>
 
         <div id="hubView" class="hub" hidden></div>
         <div id="assistantView" class="chat" hidden></div>
@@ -188,6 +196,16 @@
             </div>
           </div>
         </div>
+        <label class="field"><span>Repeat</span>
+          <select name="repeat" class="input">
+            <option value="">Doesn't repeat</option>
+            <option value="daily">Every day</option>
+            <option value="weekdays">Every weekday</option>
+            <option value="weekly">Every week</option>
+            <option value="monthly">Every month</option>
+            <option value="yearly">Every year</option>
+          </select>
+        </label>
         <div class="field">
           <span>Priority</span>
           <div class="seg" role="radiogroup" aria-label="Priority">

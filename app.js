@@ -7,6 +7,8 @@ import { createAssistant } from "./assistant.js";
 import { createChatImport } from "./chatimport.js";
 
 const LS_TASKS = "taskhub.tasks";
+const REPEATS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
+const REPEAT_LABEL = { daily: "Daily", weekdays: "Weekdays", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly" };
 const LS_SETTINGS = "taskhub.settings";
 const LS_VIEW = "taskhub.view";
 const LS_META = "taskhub.meta";
@@ -108,6 +110,7 @@ function normalizeTask(t) {
     created: t.created || nowISO(),
     updated: t.updated || t.created || nowISO(),
     completed: t.completed || null,
+    repeat: REPEATS.includes(t.repeat) ? t.repeat : null,
   };
   if (t.deleted) out.deleted = true; else delete out.deleted;
   return out;
@@ -128,10 +131,48 @@ function updateTask(id, changes) {
   const t = tasks.find((x) => x.id === id && !x.deleted);
   if (!t) return null;
   const next = normalizeTask({ ...t, ...changes });
+  if (next.status === "done" && t.status === "open") return completeTask(next).done;
   if (next.status === "done" && t.status !== "done") next.completed = nowISO();
   if (next.status !== "done") next.completed = null;
   upsert(next);
   return next;
+}
+
+// ---------- repeating tasks ----------
+// The first date of a new series: today, or the next weekday.
+function firstDue(repeat) {
+  let d = new Date();
+  if (repeat === "weekdays") while (d.getDay() === 0 || d.getDay() === 6) d = addDays(d, 1);
+  return ymd(d);
+}
+// The next date after `due` in the series that is still ahead of today.
+function nextDue(due, repeat, today = todayStr()) {
+  const start = new Date((isYMD(due) ? due : today) + "T00:00:00");
+  const day = start.getDate();
+  const clamp = (y, m) => new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+  let d = start;
+  for (let i = 1; i < 4000; i++) {
+    if (repeat === "daily") d = addDays(d, 1);
+    else if (repeat === "weekdays") { do d = addDays(d, 1); while (d.getDay() === 0 || d.getDay() === 6); }
+    else if (repeat === "weekly") d = addDays(d, 7);
+    else if (repeat === "monthly") d = clamp(start.getFullYear(), start.getMonth() + i);
+    else if (repeat === "yearly") d = clamp(start.getFullYear() + i, start.getMonth());
+    else return null;
+    if (ymd(d) > today) return ymd(d);
+  }
+  return null;
+}
+// Mark a task done. A repeating task hands its schedule to a fresh copy.
+function completeTask(t) {
+  const done = { ...t, status: "done", completed: nowISO(), repeat: null };
+  let next = null;
+  if (t.repeat) {
+    const { id, created, updated, completed, ...rest } = t;
+    next = normalizeTask({ ...rest, id: uid(), created: nowISO(), status: "open", due: nextDue(t.due, t.repeat) });
+    tasks.push(next);
+  }
+  upsert(done);
+  return { done, next };
 }
 
 function addTask(fields) {
@@ -151,6 +192,17 @@ function parseQuick(input) {
   text = text.replace(/\s#([\w-]+)/g, (_, tag) => { tags.push(tag.toLowerCase()); return " "; });
   text = text.replace(/\s!([1-4])(?=\s)/, (_, p) => { priority = Number(p); return " "; });
   text = text.replace(/\s(p[1-4])(?=\s)/i, (_, p) => { priority = Number(p[1]); return " "; });
+
+  let repeat = null;
+  const end = "(?=[\\s.,;:!?)])";
+  const rep = (re, value) => { if (!repeat) text = text.replace(new RegExp(re + end, "i"), () => { repeat = value; return " "; }); };
+  rep("\\severy\\s?day", "daily");
+  rep("\\severy\\sweekday", "weekdays");
+  rep("\\severy\\sweek", "weekly");
+  rep("\\severy\\smonth", "monthly");
+  rep("\\severy\\syear", "yearly");
+  // "every mon" repeats weekly; the weekday itself is picked up as the date below.
+  if (!repeat) text = text.replace(/\severy(?=\s(?:sun|mon|tue|wed|thu|fri|sat))/i, () => { repeat = "weekly"; return " "; });
 
   const take = (re, fn) => {
     if (due) return;
@@ -174,8 +226,15 @@ function parseQuick(input) {
     return addDays(today, diff);
   });
 
+  // A bare "daily" or "weekly" only counts as the last word, so a title like
+  // "order the daily planner" keeps its words.
+  if (!repeat) {
+    text = text.replace(/\s(daily|weekdays|weekly|monthly|yearly|annually)\s*$/i, (_, w) => { repeat = w.toLowerCase() === "annually" ? "yearly" : w.toLowerCase(); return " "; });
+  }
+
   const title = text.replace(/\s+/g, " ").replace(/\s+([.,;:!?)])/g, "$1").replace(/^[\s.,;:]+|[\s,;:]+$/g, "").trim();
-  return { title, due, priority, tags };
+  if (repeat && !due) due = firstDue(repeat);
+  return { title, due, priority, tags, repeat };
 }
 
 // ---------- GitHub storage ----------
@@ -323,6 +382,7 @@ async function sync() {
     saveMeta();
     setSync("ok", "Synced " + clock(new Date()));
     refreshIngest();
+    hub.checkGithubInbox();
   } catch (err) {
     console.error(err);
     const offline = !navigator.onLine || err instanceof TypeError;
@@ -356,20 +416,22 @@ async function refreshIngest(force = false) {
 // ---------- rendering ----------
 const byPriority = (a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999") || a.created.localeCompare(b.created);
 const PRIO_LABEL = { 1: "Urgent", 2: "High", 3: "Normal", 4: "Low" };
-const SRC_ICON = { email: "mail", meeting: "mic", share: "share", chat: "message", paste: "clipboard", device: "terminal", assistant: "sparkles" };
+const SRC_ICON = { email: "mail", meeting: "mic", share: "share", chat: "message", paste: "clipboard", device: "terminal", assistant: "sparkles", github: "github" };
 const VIEWS = {
   review: { title: "Review", icon: "inbox", empty: ["You're all caught up", "Suggestions from your email, meetings and shared messages land here for you to accept or dismiss."] },
   today: { title: "Today", icon: "sun", empty: ["Nothing due today", "Enjoy the quiet, or pull something forward from Anytime."] },
   upcoming: { title: "Upcoming", icon: "calendar", empty: ["Nothing scheduled", "Give a task a date and it shows up here."] },
   anytime: { title: "Anytime", icon: "layers", empty: ["Nothing waiting", "Tasks without a date live here."] },
   done: { title: "Done", icon: "check-circle", empty: ["Nothing completed yet", "Finished tasks collect here."] },
+  search: { title: "Search", icon: "search" },
   home: { title: "Home" },
   assistant: { title: "Assistant" },
   devices: { title: "Devices" },
   activity: { title: "Activity" },
   connections: { title: "Connections" },
 };
-const TASK_VIEWS = ["review", "today", "upcoming", "anytime", "done"];
+const TASK_VIEWS = ["review", "today", "upcoming", "anytime", "done", "search"];
+let searchQuery = "";
 const isTaskView = (v = view) => TASK_VIEWS.includes(v);
 if (!VIEWS[view]) view = "home";
 if (!isTaskView(lastTaskView)) lastTaskView = "today";
@@ -386,6 +448,7 @@ function chipsHTML(t) {
     const cls = t.status !== "open" ? "" : t.due < today ? "overdue" : t.due === today ? "today" : "";
     out.push(`<span class="chip ${cls}">${ic("calendar")}${esc(friendlyDate(t.due))}</span>`);
   }
+  if (t.repeat) out.push(`<span class="chip">${ic("refresh")}${REPEAT_LABEL[t.repeat]}</span>`);
   if (t.priority !== 3) out.push(`<span class="chip p${t.priority}">${ic("flag")}${PRIO_LABEL[t.priority]}</span>`);
   for (const tag of t.tags) out.push(`<span class="chip tag">#${esc(tag)}</span>`);
   const src = sourceLabel(t.source);
@@ -415,6 +478,7 @@ function taskHTML(t) {
       <div class="title">${esc(t.title)}</div>
       ${chipsHTML(t)}
     </div>
+    ${!done && t.due && t.due <= todayStr() ? `<button class="btn sm ghost snooze" data-act="snooze" title="Move to tomorrow">Tomorrow</button>` : ""}
   </li>`;
 }
 
@@ -437,6 +501,17 @@ function groups() {
       return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([d, l]) => [friendlyDate(d), l]);
     }
     case "anytime": return [["No due date", open.filter((t) => !t.due).sort(byPriority)]];
+    case "search": {
+      const words = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) return [];
+      const hit = (t) => { const hay = `${t.title} ${t.notes} ${t.tags.map((x) => "#" + x).join(" ")} ${sourceLabel(t.source)}`.toLowerCase(); return words.every((w) => hay.includes(w)); };
+      const found = all.filter((t) => t.status !== "dismissed" && hit(t));
+      return [
+        ["Open", found.filter((t) => t.status === "open").sort(byPriority)],
+        ["To review", found.filter((t) => t.status === "suggested")],
+        ["Done", found.filter((t) => t.status === "done").sort((a, b) => (b.completed || "").localeCompare(a.completed || "")).slice(0, 100)],
+      ];
+    }
     case "done": return [["Completed", all.filter((t) => t.status === "done").sort((a, b) => (b.completed || "").localeCompare(a.completed || "")).slice(0, 200)]];
   }
   return [];
@@ -475,6 +550,7 @@ function renderHead() {
     upcoming: c.upcoming ? `${plural(c.upcoming, "task")} scheduled` : "Tasks with a date in the future",
     anytime: c.anytime ? `${plural(c.anytime, "task")} without a date` : "Tasks without a date",
     done: c.done ? `${c.done} completed` : "Finished tasks",
+    search: "Across every task, finished ones included",
     devices: nDev ? `${plural(nDev, "device")} · ${hub.onlineCount()} online` : "Run things on your laptop, phone and servers",
     activity: "What your devices have run",
     connections: "Every account and source the hub can use",
@@ -498,7 +574,9 @@ function emptyHTML() {
       <button class="btn primary" data-open-settings>${ic("github")}Connect GitHub</button>
     </div>`;
   }
-  const [title, text] = VIEWS[view].empty;
+  const [title, text] = view === "search"
+    ? (searchQuery.trim() ? ["Nothing matches", "Try fewer words, or a #tag."] : ["Search your tasks", "Type a word, a name or a #tag. Finished tasks are included."])
+    : VIEWS[view].empty;
   return `<div class="orb">${ic(VIEWS[view].icon)}</div><h2>${esc(title)}</h2><p>${esc(text)}</p>`;
 }
 
@@ -511,7 +589,8 @@ function render() {
   }
   renderHead();
   $("#subtabs").hidden = !onTasks;
-  $("#quickAdd").hidden = $("#parseHint").hidden = !(onTasks || view === "home");
+  $("#quickAdd").hidden = $("#parseHint").hidden = !(onTasks || view === "home") || view === "search";
+  $("#searchRow").hidden = view !== "search";
   $("#list").hidden = !onTasks;
   $("#hubView").hidden = onTasks || view === "assistant";
   $("#assistantView").hidden = view !== "assistant";
@@ -542,7 +621,8 @@ function setView(v) {
   if (!VIEWS[v]) return;
   view = v;
   localStorage.setItem(LS_VIEW, view);
-  if (isTaskView()) { lastTaskView = view; localStorage.setItem(LS_VIEW + ".tasks", view); }
+  if (isTaskView() && view !== "search") { lastTaskView = view; localStorage.setItem(LS_VIEW + ".tasks", view); }
+  if (view === "search") setTimeout(() => $("#searchInput").focus(), 0);
   hubDirty = true;
   render();
   window.scrollTo({ top: 0 });
@@ -559,6 +639,7 @@ for (const nav of $$("#tabs, #mbar, #subtabs")) {
 function hintHTML(p) {
   const bits = [];
   if (p.due) bits.push(`<span class="chip">${ic("calendar")}${esc(friendlyDate(p.due))}</span>`);
+  if (p.repeat) bits.push(`<span class="chip">${ic("refresh")}${REPEAT_LABEL[p.repeat]}</span>`);
   if (p.priority !== 3) bits.push(`<span class="chip p${p.priority}">${ic("flag")}${PRIO_LABEL[p.priority]}</span>`);
   for (const t of p.tags) bits.push(`<span class="chip tag">#${esc(t)}</span>`);
   return bits.join("");
@@ -593,12 +674,15 @@ function act(el, li) {
       setTimeout(() => {
         const cur = findTask(t.id);
         if (!cur || cur.status !== "open") return;
-        upsert({ ...cur, status: "done", completed: nowISO() });
-        toast("Completed", { label: "Undo", fn: undo });
+        const { next } = completeTask(cur);
+        toast(next ? `Completed. Next one is ${friendlyDate(next.due).toLowerCase()}.` : "Completed", {
+          label: "Undo", fn: () => { if (next) upsert({ ...next, deleted: true }); undo(); },
+        });
       }, 280);
       break;
     case "accept": upsert({ ...t, status: "open" }); toast("Added to your list", { label: "Undo", fn: undo }); break;
     case "dismiss": upsert({ ...t, status: "dismissed" }); toast("Dismissed", { label: "Undo", fn: undo }); break;
+    case "snooze": upsert({ ...t, due: ymd(addDays(new Date(), 1)) }); toast("Moved to tomorrow", { label: "Undo", fn: undo }); break;
     case "edit": openEdit(t); break;
   }
 }
@@ -611,6 +695,42 @@ $("#list").addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === " ") && e.target.matches(".body")) { e.preventDefault(); act(e.target, e.target.closest(".task")); }
 });
 $("#empty").addEventListener("click", (e) => { if (e.target.closest("[data-open-settings]")) openSettings(); });
+
+$("#searchInput").addEventListener("input", (e) => { searchQuery = e.target.value; render(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || document.querySelector("dialog[open]")) return;
+  e.preventDefault();
+  setView("search");
+});
+
+// ---------- dictation ----------
+// Chrome and Android support speech recognition; the button stays hidden elsewhere.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Recognition) {
+  const mic = $("#micBtn");
+  let listening = null;
+  mic.hidden = false;
+  mic.onclick = () => {
+    if (listening) { listening.stop(); return; }
+    const rec = new Recognition();
+    const input = $("#quickInput");
+    const before = input.value ? input.value.trimEnd() + " " : "";
+    rec.lang = navigator.language || "en-US";
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      input.value = before + [...e.results].map((r) => r[0].transcript).join("");
+      input.dispatchEvent(new Event("input"));
+    };
+    rec.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("Microphone access is blocked for this site.");
+      else if (e.error !== "no-speech" && e.error !== "aborted") toast("Couldn't hear that. Try again.");
+    };
+    rec.onend = () => { listening = null; mic.classList.remove("listening"); input.focus(); };
+    listening = rec;
+    mic.classList.add("listening");
+    try { rec.start(); } catch { listening = null; mic.classList.remove("listening"); }
+  };
+}
 
 // "/" jumps to the add box from anywhere.
 document.addEventListener("keydown", (e) => {
@@ -641,6 +761,7 @@ function openEdit(t) {
   f.due.value = t.due || "";
   f.priority.value = String(t.priority);
   f.tags.value = t.tags.join(", ");
+  f.repeat.value = t.repeat || "";
   $("#editTitle").textContent = t.status === "suggested" ? "Suggested task" : "Edit task";
   const s = t.source || {};
   const url = safeUrl(s.url);
@@ -667,7 +788,8 @@ $("#editDlg").addEventListener("close", () => {
       ...t,
       title: f.title.value.trim() || t.title,
       notes: f.notes.value,
-      due: f.due.value || null,
+      due: f.due.value || (f.repeat.value ? firstDue(f.repeat.value) : null),
+      repeat: f.repeat.value || null,
       priority: Number(f.priority.value) || 3,
       tags: f.tags.value.split(",").map((s) => s.trim().replace(/^#/, "").toLowerCase()).filter(Boolean),
     });
@@ -1080,6 +1202,7 @@ const hub = createHub({
   settings: () => settings, meta: () => meta, configured: () => configured(), repoPath: () => repoPath(),
   liveTasks: () => live(), setView, openSettings, openExtract, addTask, rerenderHead: () => renderHead(),
   importChats: (label) => chatImport.open(label),
+  allTasks: () => tasks, saveSettings: () => saveSettings(), saveMeta: () => saveMeta(),
 });
 
 const assistant = createAssistant({
@@ -1109,4 +1232,4 @@ setInterval(render, 5 * 60_000); // keep "Today"/"Overdue" correct across midnig
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(console.error);
 
 // exported for tests
-window.__taskhub = { parseQuick, merge, serialize, normalizeTask };
+window.__taskhub = { parseQuick, merge, serialize, normalizeTask, nextDue };

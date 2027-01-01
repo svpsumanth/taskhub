@@ -467,3 +467,13 @@ div.chat-note, .chat-note > summary { display: flex; align-items: flex-start; ga
   .ask { bottom: calc(66px + env(safe-area-inset-bottom)); }
   .bubble { max-width: 88%; }
 }
+
+/* ---------- task extras ---------- */
+.task .snooze { align-self: center; flex: none; opacity: 0; transition: opacity .12s; }
+.task:hover .snooze, .task:focus-within .snooze { opacity: 1; }
+@media (hover: none) { .task .snooze { opacity: 1; } }
+#micBtn.listening { color: var(--danger); animation: pulse 1s ease-in-out infinite; }
+#searchRow input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 9px 4px; font-size: 16px; }
+#searchRow { margin-bottom: 14px; }
+.subtabs button .ic { width: 15px; height: 15px; }
+select.input { appearance: auto; }

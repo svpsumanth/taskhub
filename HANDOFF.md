@@ -219,6 +219,27 @@ the real Gemini or Claude APIs (no key in this session) or a real export
 file.** The Gemini docs now lead with a newer Interactions API; this app uses
 `generateContent`, which Google documents as legacy but fully supported.
 
+## Session 2, release 3: task features (built)
+
+- **Repeat**: task field `repeat` (`daily`, `weekdays`, `weekly`, `monthly`,
+  `yearly`). `completeTask()` marks the task done and adds a copy with the
+  next date (`nextDue()`), so history keeps each finished occurrence.
+  Quick add understands `every ...`; a bare `daily` or `weekly` counts only
+  as the last word.
+- **Search** view (`Ctrl/Cmd+K`), **Tomorrow** button on due rows, dictation
+  through the browser's speech recognition.
+- **GitHub inbox** (`checkGithubInbox` in `hub.js`, off by default, setting
+  `githubInbox`): assigned issues and review requests become suggestions,
+  deduplicated by `source.ref` (`github:owner/repo#N`), checked at most every
+  30 minutes after a sync.
+
+Tested in the browser with a fake GitHub: parser cases, date maths (month
+ends, leap day, late completion), complete and undo, snooze, search, edit
+dialog, inbox add and dedupe. The two GitHub queries were also run against the
+real API (accepted; no items on this account). Dictation was not tested with
+a real microphone.
+
 ### Next
-1. Task power features.
-2. Android app, starting with a sign-in connector prototype.
+1. Try the assistant and Extract with a real Gemini or Claude key.
+2. Run the runner on the phone (Termux) and add real SSH actions.
+3. Android app, starting with a sign-in connector prototype.

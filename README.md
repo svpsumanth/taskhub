@@ -54,6 +54,20 @@ A `repo`-scope token can access all of your repos. If you'd rather not allow
 that, create a private repo yourself and use a fine-grained token limited to
 *Contents: Read and write* on that one repo (Settings → Advanced).
 
+## More ways to work with tasks
+
+- **Repeating tasks**: add `every day`, `every weekday`, `every week`,
+  `every month`, `every year` or `every mon` when typing a task, or set
+  Repeat in the task's editor. Completing one creates the next.
+- **Search** (Ctrl/Cmd+K): looks through titles, notes and #tags, finished
+  tasks included.
+- **Tomorrow**: tasks due today or overdue show a Tomorrow button that moves
+  them one day.
+- **Dictation**: the microphone in the add box types what you say (Chrome and
+  Android).
+- **GitHub issues and reviews**: turn it on under Connections, and issues
+  assigned to you and pull requests waiting for your review show up in Review.
+
 ## Assistant
 
 The **Assistant** screen is a chat that can read and change your tasks and

@@ -25,6 +25,7 @@ const TOOLS = [
       due: { type: "string", optional: true, description: "Due date as YYYY-MM-DD." },
       priority: { type: "integer", optional: true, description: "1 urgent, 2 high, 3 normal, 4 low." },
       tags: { type: "array", items: { type: "string" }, optional: true, description: "Up to three short lowercase tags." },
+      repeat: { type: "string", optional: true, description: "For a repeating task: daily, weekdays, weekly, monthly or yearly." },
     },
   },
   {
@@ -37,6 +38,7 @@ const TOOLS = [
       due: { type: "string", optional: true, description: "YYYY-MM-DD, or the word none to remove the due date." },
       priority: { type: "integer", optional: true, description: "1 urgent, 2 high, 3 normal, 4 low." },
       tags: { type: "array", items: { type: "string" }, optional: true },
+      repeat: { type: "string", optional: true, description: "daily, weekdays, weekly, monthly, yearly, or the word none to stop it repeating." },
       status: { type: "string", optional: true, description: "open, done, or dismissed (for a suggestion the user doesn't want)." },
     },
   },
@@ -130,7 +132,7 @@ export function createAssistant(app, hub) {
   const providerName = () => ({ claude: "Claude", gemini: "Gemini" })[provider()] || "";
 
   // ---------- tools ----------
-  const brief = (t) => ({ id: t.id, title: t.title, due: t.due, priority: t.priority, tags: t.tags, status: t.status, notes: (t.notes || "").slice(0, 300) });
+  const brief = (t) => ({ id: t.id, title: t.title, due: t.due, repeat: t.repeat || null, priority: t.priority, tags: t.tags, status: t.status, notes: (t.notes || "").slice(0, 300) });
   const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
 
   function listTasks({ view = "all_open", search }) {
@@ -159,7 +161,7 @@ export function createAssistant(app, hub) {
     if (a.due != null && !isDate(a.due)) return { error: "due must be YYYY-MM-DD." };
     const t = app.addTask({
       title, notes: a.notes || "", due: a.due || null, priority: a.priority ?? 3,
-      tags: (a.tags || []).slice(0, 5), status: "open", source: { type: "assistant", label: "Assistant" },
+      tags: (a.tags || []).slice(0, 5), repeat: a.repeat || null, status: "open", source: { type: "assistant", label: "Assistant" },
     });
     note(`Added “${t.title}”${t.due ? `, due ${t.due}` : ""}`);
     return { ok: true, task: brief(t) };
@@ -175,6 +177,7 @@ export function createAssistant(app, hub) {
     }
     if (a.priority != null) changes.priority = a.priority;
     if (a.tags != null) changes.tags = a.tags;
+    if (a.repeat != null) changes.repeat = a.repeat === "none" ? null : a.repeat;
     if (a.status != null) {
       if (!["open", "done", "dismissed"].includes(a.status)) return { error: "status must be open, done or dismissed." };
       changes.status = a.status;
