@@ -44,8 +44,8 @@ export function on(event, fn) {
   handlers.get(event).push(fn);
 }
 
-// Copy text with the browser, or through the app when the browser refuses.
+// Copy text: through the app when inside it, otherwise with the browser.
 export async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* try the app */ }
-  try { await call("copy", { text }); return true; } catch { return false; }
+  if (connect()) { try { await call("copy", { text }); return true; } catch { return false; } }
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
