@@ -19,8 +19,12 @@ user accepts or dismisses each suggestion.
 ## Steps
 
 1. Work in a fresh clone of this repo so you start from the latest commit.
-2. Read `ingest-state.json`. Scan from `last_run` (or the past 3 days if the
-   file is missing or `last_run` is null) up to now.
+2. Scan the **past 7 days** up to now, on every run. `ingest-state.json`
+   only records when the last run happened; it does not shorten the window.
+   Before opening a thread, check `tasks.json`: if a task with the same
+   `source.ref` already exists (in any status), skip that thread. Use the
+   subject and snippet from the search results to decide which of the
+   remaining threads are worth opening in full.
 3. **Gmail**: search for threads in that window (skip promotions, social,
    newsletters, receipts and automated notifications). For each thread,
    decide whether it asks the user to *do* something: reply, send, submit,
