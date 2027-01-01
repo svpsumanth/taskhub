@@ -239,6 +239,21 @@ dialog, inbox add and dedupe. The two GitHub queries were also run against the
 real API (accepted; no items on this account). Dictation was not tested with
 a real microphone.
 
+## Session 2: Sign in with Google for Gemini (built)
+
+The user does not want AI keys; the AI should work from the Google account.
+`google.js` uses Google Identity Services (token client) to get a one-hour
+access token with the scopes Google's Gemini OAuth guide lists, and sends
+Gemini requests with `Authorization: Bearer` and `x-goog-user-project` (the
+project number is the first part of the client ID). The client ID is stored
+per browser (`googleClientId`) or set once in `BUILT_IN_CLIENT_ID`. Keys moved
+under "Use a key instead". Claude and ChatGPT have no such sign-in for
+third-party apps, and the Connections screen says so.
+
+Tested against a stand-in for Google only (setup steps, bad ID, sign-in,
+request headers, retry after a 401, Extract, sign-out). Not tested against
+real Google: that needs the user's own client ID.
+
 ### Next
 1. Try the assistant and Extract with a real Gemini or Claude key.
 2. Run the runner on the phone (Termux) and add real SSH actions.

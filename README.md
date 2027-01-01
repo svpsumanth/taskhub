@@ -36,9 +36,8 @@ Settings → Pages → Deploy from branch `main` / root. The app is now at
    and you're done. On your other devices, paste the same token (or a new one).
 4. **Android**: in Chrome, tap ⋮ → **Add to Home screen / Install app**. TaskHub
    then appears in the Share menu.
-5. Optional: to enable Extract, add a Google Gemini key (free from
-   aistudio.google.com/apikey with a personal Google account) or an Anthropic
-   key (paid) under Settings → AI Extract.
+5. Optional: to turn on the assistant and Extract, sign in with Google under
+   Settings → AI (see "Sign in with Google" below).
 
 **Already have a token?** Paste the same one on every device. GitHub shows a
 token only when it's created, so if you didn't save it, use
@@ -71,15 +70,35 @@ that, create a private repo yourself and use a fine-grained token limited to
 ## Assistant
 
 The **Assistant** screen is a chat that can read and change your tasks and
-press the buttons on your devices. It needs an AI key, added under Settings:
-a Google Gemini key (free, from a personal Google account at
-aistudio.google.com) or a Claude key from Anthropic (paid; with Claude Opus
-5.6 Anthropic keeps request data for 30 days). If both are set it uses Claude.
+press the buttons on your devices. It runs on Gemini once you sign in with
+Google under Settings → AI. A pasted Gemini key or Claude key also works
+("Use a key instead"; with Claude Opus 5.6 Anthropic keeps request data for 30
+days). A Claude key, if present, is used first.
 
 - It can list, add, change and complete tasks. It cannot delete them.
 - It can only run actions a device already lists. Anything a device has not
   marked `safe = true` shows a **Run / Don't run** card first.
 - The chat is not saved; it is gone when you reload or press New chat.
+
+## Sign in with Google
+
+Gemini can run as your Google account, with no key to copy around. Google only
+shows its sign-in window to apps registered with it, so there is a one-time
+setup, listed step by step under Settings → AI: create a free Google Cloud
+project, turn on the Generative Language API, add yourself as a test user, and
+create a "Web application" client whose authorized origin is the address the
+app runs at. Paste the client ID into Settings and the **Sign in with Google**
+button appears. To make the button appear on every device without pasting,
+put the client ID in `BUILT_IN_CLIENT_ID` in `google.js` (it is a public name,
+not a secret).
+
+- Google's consent screen describes the permission as access to your Google
+  Cloud data. That is the permission Google requires for Gemini.
+- The sign-in lasts about an hour and is kept only in the browser tab. After
+  that Google's window flashes open and closes by itself.
+- Use a personal Gmail account. School and work accounts usually block this.
+- Claude and ChatGPT offer no account sign-in for other apps. Claude needs a
+  key; ChatGPT is not available as the assistant.
 
 ## Importing AI conversations
 

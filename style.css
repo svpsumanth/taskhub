@@ -477,3 +477,12 @@ div.chat-note, .chat-note > summary { display: flex; align-items: flex-start; ga
 #searchRow { margin-bottom: 14px; }
 .subtabs button .ic { width: 15px; height: 15px; }
 select.input { appearance: auto; }
+
+/* ---------- Google sign-in ---------- */
+.btn.gsi { height: 40px; padding: 0 16px 0 12px; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font-weight: 600; }
+.btn.gsi:hover { background: #f6f8fb; }
+.btn.gsi .ic { width: 18px; height: 18px; }
+#googleBox .steps a { color: var(--accent-text); }
+#googleBox .copy-line { margin-top: 6px; }
+#googleBox .copy-line .input { flex: 1; min-width: 0; }
+.tile .ic use[href="#i-google"] { stroke: none; }

@@ -5,6 +5,7 @@
 import { createHub } from "./hub.js";
 import { createAssistant } from "./assistant.js";
 import { createChatImport } from "./chatimport.js";
+import { createGoogle, isClientId } from "./google.js";
 
 const LS_TASKS = "taskhub.tasks";
 const REPEATS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
@@ -89,6 +90,10 @@ let hubDirty = true;
 
 function saveLocal() { localStorage.setItem(LS_TASKS, JSON.stringify(tasks)); }
 function saveSettings() { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); }
+// Settings that belong to this browser, not to the GitHub connection.
+const DEVICE_ONLY = ["geminiKey", "anthropicKey", "googleClientId", "googleProject", "googleEmail"];
+const deviceOnly = (s) => Object.fromEntries(DEVICE_ONLY.filter((k) => s[k]).map((k) => [k, s[k]]));
+const google = createGoogle({ settings: () => settings, saveSettings: () => saveSettings() });
 function saveMeta() { localStorage.setItem(LS_META, JSON.stringify(meta)); }
 function live() { return tasks.filter((t) => !t.deleted); }
 function findTask(id) { return tasks.find((t) => t.id === id); }
@@ -840,6 +845,7 @@ function renderSettings() {
     $("#ingestHelp").hidden = false;
     $("#ingestPrompt").textContent = `Create a daily scheduled task that follows INGEST.md in my GitHub repo ${settings.owner}/${settings.repo}, using my Gmail and meetings.`;
   }
+  renderGoogle();
   $("#geminiKey").value = settings.geminiKey || "";
   $("#anthropicKey").value = settings.anthropicKey || "";
   const theme = localStorage.getItem(LS_THEME) || "auto";
@@ -884,8 +890,7 @@ $("#disconnectBtn").onclick = () => {
     ? "Some changes on this device haven't reached GitHub yet and will be lost. Disconnect anyway?"
     : "Disconnect this device? Your tasks stay safe in your GitHub repo, and you can reconnect any time.";
   if (!confirm(msg)) return;
-  const { geminiKey, anthropicKey } = settings;
-  settings = { ...(geminiKey ? { geminiKey } : {}), ...(anthropicKey ? { anthropicKey } : {}) };
+  settings = deviceOnly(settings);
   tasks = [];
   meta = {};
   saveSettings(); saveLocal(); saveMeta();
@@ -894,6 +899,73 @@ $("#disconnectBtn").onclick = () => {
   render();
   setSync("", "Not connected");
 };
+// ---------- Google sign-in (Settings) ----------
+function renderGoogle() {
+  const box = $("#googleBox");
+  const gbtn = (label) => `<button type="button" class="btn gsi" data-g="signin"><svg class="ic" aria-hidden="true"><use href="#i-google"/></svg>${label}</button>`;
+  if (google.isSignedIn()) {
+    box.innerHTML = `<div class="conn"><div class="tile"><svg class="ic" aria-hidden="true"><use href="#i-google"/></svg></div>
+      <div class="grow"><b>${esc(google.email())}</b><span class="muted">Gemini runs as this Google account. No key needed.</span></div>
+      <button type="button" class="btn sm" data-g="signout">Sign out</button></div>`;
+  } else if (google.isSetUp()) {
+    box.innerHTML = `<div class="btn-row">${gbtn("Sign in with Google")}${google.usesBuiltIn() ? "" : `<button type="button" class="btn sm ghost" data-g="forget">Remove setup</button>`}</div>
+      <p class="muted">Google will ask you to allow TaskHub to use Gemini for you. It will describe this as access to your Google Cloud data.</p>
+      <p id="googleStatus" class="status" role="status"></p>`;
+  } else {
+    box.innerHTML = `<details class="adv" open><summary>One-time setup for Sign in with Google</summary>
+      <p class="muted">Google only shows its sign-in window to apps that are registered with it. Registering is free and takes about ten minutes, once. Use a personal Gmail account; school accounts usually block this.</p>
+      <ol class="steps">
+        <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Create a Google Cloud project</a> (any name).</li>
+        <li><a href="https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com" target="_blank" rel="noopener">Turn on the Generative Language API</a> for it.</li>
+        <li>Open <a href="https://console.developers.google.com/auth/overview" target="_blank" rel="noopener">Google Auth platform</a>, fill in the form with audience <b>External</b>, then under Audience add your Gmail address as a test user.</li>
+        <li>Under <a href="https://console.developers.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, create a client of type <b>Web application</b> with this authorized JavaScript origin:
+          <div class="copy-line"><code>${esc(location.origin)}</code><button type="button" class="btn sm" data-g="copy-origin">Copy</button></div></li>
+        <li>Paste the client ID it gives you:
+          <div class="copy-line"><input id="googleClientId" class="input" placeholder="1234567890-abc….apps.googleusercontent.com" autocomplete="off" /><button type="button" class="btn" data-g="save-id">Save</button></div></li>
+      </ol>
+      <p id="googleStatus" class="status" role="status"></p></details>`;
+  }
+}
+$("#googleBox").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-g]");
+  if (!b) return;
+  const status = $("#googleStatus");
+  switch (b.dataset.g) {
+    case "copy-origin":
+      try { await navigator.clipboard.writeText(location.origin); toast("Copied"); } catch { toast("Couldn't copy. Select the text instead."); }
+      break;
+    case "save-id": {
+      const v = $("#googleClientId").value.trim();
+      if (!isClientId(v)) { setStatus(status, "That doesn't look like a client ID. It ends in .apps.googleusercontent.com.", "bad"); break; }
+      settings.googleClientId = v;
+      saveSettings();
+      renderGoogle();
+      break;
+    }
+    case "forget":
+      delete settings.googleClientId; delete settings.googleProject;
+      saveSettings();
+      renderGoogle();
+      break;
+    case "signin":
+      b.disabled = true;
+      setStatus(status, "Waiting for Google…");
+      try {
+        const who = await google.signIn();
+        toast(`Signed in as ${who}`);
+        renderGoogle();
+      } catch (err) {
+        if ($("#googleStatus")) setStatus($("#googleStatus"), err.message, "bad");
+      } finally { b.disabled = false; }
+      break;
+    case "signout":
+      google.signOut();
+      toast("Signed out of Google");
+      renderGoogle();
+      break;
+  }
+});
+
 for (const id of ["geminiKey", "anthropicKey"]) {
   $("#" + id).addEventListener("change", (e) => {
     const v = e.target.value.trim();
@@ -994,7 +1066,7 @@ $("#connectForm").addEventListener("submit", async (e) => {
   try {
     const { cfg: done, created, found, isPrivate } = await connectGitHub(cfg, (m) => setStatus(status, m));
     const local = live().length;
-    settings = { ...done, ...(settings.geminiKey ? { geminiKey: settings.geminiKey } : {}), ...(settings.anthropicKey ? { anthropicKey: settings.anthropicKey } : {}) };
+    settings = { ...done, ...deviceOnly(settings) };
     saveSettings();
     meta = { ...meta, private: isPrivate, dirty: local > 0, ingestChecked: 0 };
     saveMeta();
@@ -1101,14 +1173,10 @@ async function extractWithClaude(text) {
 }
 
 async function extractWithGemini(text) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": settings.geminiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: EXTRACT_SYSTEM }] },
-      contents: [{ role: "user", parts: [{ text: extractPrompt(text) }] }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: GEMINI_SCHEMA },
-    }),
+  const res = await google.gemini(GEMINI_MODEL, {
+    systemInstruction: { parts: [{ text: EXTRACT_SYSTEM }] },
+    contents: [{ role: "user", parts: [{ text: extractPrompt(text) }] }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: GEMINI_SCHEMA },
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error?.message || `Gemini error (${res.status})`);
@@ -1119,14 +1187,14 @@ async function extractWithGemini(text) {
 
 let extracted = [];
 let shareSource = null;
-const hasAI = () => Boolean(settings.anthropicKey || settings.geminiKey);
+const hasAI = () => Boolean(settings.anthropicKey || settings.geminiKey || google.isSignedIn());
 
 function openExtract(text = "", source = null) {
   shareSource = source;
   extracted = [];
   $("#extractText").value = text;
   $("#extractResults").innerHTML = "";
-  setStatus($("#extractStatus"), hasAI() ? "" : "Add a free Gemini key (or a Claude key) in Settings to use Extract. You can still add the text as one task.");
+  setStatus($("#extractStatus"), hasAI() ? "" : "Sign in with Google in Settings to use Extract. You can still add the text as one task.");
   $("#acceptExtractBtn").hidden = true;
   $("#runExtractBtn").hidden = false;
   $("#extractDlg").showModal();
@@ -1146,7 +1214,7 @@ $("#addRawBtn").onclick = () => {
 $("#runExtractBtn").onclick = async () => {
   const text = $("#extractText").value.trim();
   if (!text) return;
-  if (!hasAI()) { $("#extractDlg").close(); openSettings(false, "geminiKey"); return; }
+  if (!hasAI()) { $("#extractDlg").close(); openSettings(false, "googleBox"); return; }
   const status = $("#extractStatus");
   const who = settings.anthropicKey ? "Claude" : "Gemini";
   setStatus(status, `Asking ${who}…`);
@@ -1202,12 +1270,12 @@ const hub = createHub({
   settings: () => settings, meta: () => meta, configured: () => configured(), repoPath: () => repoPath(),
   liveTasks: () => live(), setView, openSettings, openExtract, addTask, rerenderHead: () => renderHead(),
   importChats: (label) => chatImport.open(label),
-  allTasks: () => tasks, saveSettings: () => saveSettings(), saveMeta: () => saveMeta(),
+  allTasks: () => tasks, saveSettings: () => saveSettings(), saveMeta: () => saveMeta(), google,
 });
 
 const assistant = createAssistant({
   esc, ic, todayStr, SDK_URL, CLAUDE_MODEL, GEMINI_MODEL,
-  settings: () => settings, liveTasks: () => live(), addTask, updateTask, openSettings,
+  settings: () => settings, liveTasks: () => live(), addTask, updateTask, openSettings, google,
 }, hub);
 
 const chatImport = createChatImport({ $, esc, ic, toast, openExtract });

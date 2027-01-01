@@ -4,7 +4,6 @@
 // holds; a device action that isn't marked safe waits for the user's approval.
 
 const MAX_STEPS = 12; // model round-trips per user message
-const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/models";
 
 // ---------- tools, written once and translated for each provider ----------
 const TOOLS = [
@@ -128,7 +127,7 @@ export function createAssistant(app, hub) {
   let geminiHistory = [];
   let nextId = 1;
 
-  const provider = () => (app.settings().anthropicKey ? "claude" : app.settings().geminiKey ? "gemini" : null);
+  const provider = () => (app.settings().anthropicKey ? "claude" : app.google.isSignedIn() || app.settings().geminiKey ? "gemini" : null);
   const providerName = () => ({ claude: "Claude", gemini: "Gemini" })[provider()] || "";
 
   // ---------- tools ----------
@@ -300,14 +299,11 @@ export function createAssistant(app, hub) {
     for (let step = 0; step < MAX_STEPS; step++) {
       let res;
       try {
-        res = await fetch(`${GEMINI_API}/${app.GEMINI_MODEL}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": app.settings().geminiKey },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt(todayStr()) }] }, contents, tools: geminiTools() }),
-        });
-      } catch { throw new Error("Couldn't reach Gemini. Check your connection."); }
+        res = await app.google.gemini(app.GEMINI_MODEL, { systemInstruction: { parts: [{ text: systemPrompt(todayStr()) }] }, contents, tools: geminiTools() });
+      } catch (err) { throw err instanceof TypeError ? new Error("Couldn't reach Gemini. Check your connection.") : err; }
       const data = await res.json().catch(() => null);
       if (res.status === 429) throw new Error("Gemini's free limit is used up for now. Try again in a minute.");
+      if (res.status === 403 && app.google.isSignedIn()) throw new Error(`Google refused this account: ${data?.error?.message || "no access"}. Check that the Generative Language API is turned on in your Google Cloud project.`);
       if (!res.ok) throw new Error(data?.error?.message || `Gemini returned an error (${res.status}).`);
       const content = data?.candidates?.[0]?.content;
       if (!content?.parts?.length) throw new Error(`Gemini returned nothing (${data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "no output"}).`);
@@ -345,7 +341,7 @@ export function createAssistant(app, hub) {
     text = text.trim();
     if (!text || busy) return;
     const who = provider();
-    if (!who) { app.openSettings(false, "geminiKey"); return; }
+    if (!who) { app.openSettings(false, "googleBox"); return; }
     push({ kind: "user", text });
     busy = true; stopRequested = false;
     const history = who === "claude" ? claudeHistory : geminiHistory;
@@ -406,8 +402,8 @@ export function createAssistant(app, hub) {
     const who = provider();
     if (!who) {
       thread.innerHTML = `<div class="panel center"><div class="orb">${ic("sparkles")}</div><h2>Give the assistant a brain</h2>
-        <p class="muted">It needs an AI key. A Gemini key is free with a personal Google account. Your key stays in this browser.</p>
-        <button class="btn primary" data-ask="key">Add a key</button></div>`;
+        <p class="muted">Sign in with your Google account and it uses Gemini for you. No key to copy around.</p>
+        <button class="btn primary" data-ask="key">Set it up</button></div>`;
     } else if (!items.length) {
       thread.innerHTML = `<div class="chat-empty"><div class="orb">${ic("sparkles")}</div><h2>What do you need?</h2>
         <p class="muted">Ask about your tasks, have it add or change them, or have it run something on one of your devices.</p>
@@ -450,7 +446,7 @@ export function createAssistant(app, hub) {
     el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-ask]");
       if (!b) return;
-      if (b.dataset.ask === "key") app.openSettings(false, "geminiKey");
+      if (b.dataset.ask === "key") app.openSettings(false, "googleBox");
       if (b.dataset.ask === "suggest") send(b.textContent);
       if (pendingApproval && Number(b.dataset.id) === pendingApproval.id) pendingApproval.resolve(b.dataset.ask === "allow");
     });
@@ -462,7 +458,7 @@ export function createAssistant(app, hub) {
       draw();
     },
     ask(text) { send(text); },
-    subtitle: () => (provider() ? "Ask about your tasks and devices, or have it do things for you" : "Add an AI key to turn it on"),
+    subtitle: () => (provider() ? "Ask about your tasks and devices, or have it do things for you" : "Sign in with Google to turn it on"),
     // For tests.
     _tools: { claudeTools, geminiTools, runTool },
   };

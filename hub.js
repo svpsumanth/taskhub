@@ -357,10 +357,12 @@ export function createHub(app) {
         ${row("mic", "Meetings", "Your action items from Claude Meetings", claudeStatus, "")}
       </div>
 
-      <div class="section-head"><h2>AI</h2><span class="muted">powers Extract</span></div>
+      <div class="section-head"><h2>AI</h2><span class="muted">powers the assistant and Extract</span></div>
       <div class="panel list">
-        ${row("sparkles", "Google Gemini", "Free key from a personal Google account", s.geminiKey ? ["good", "Key added"] : ["", "No key"], btn(s.geminiKey ? "Change" : "Add key", 'data-hub="settings" data-focus="geminiKey"'))}
-        ${row("sparkles", "Claude", "Paid key from Anthropic", s.anthropicKey ? ["good", "Key added"] : ["", "No key"], btn(s.anthropicKey ? "Change" : "Add key", 'data-hub="settings" data-focus="anthropicKey"'))}
+        ${row("google", "Gemini, with your Google account", app.google.isSignedIn() ? app.google.email() : app.google.isSetUp() ? "Sign in and Gemini runs as you, with no key" : "Needs a one-time registration with Google first",
+          app.google.isSignedIn() ? ["good", "Signed in"] : s.geminiKey ? ["good", "Using a key"] : ["", "Not signed in"], btn(app.google.isSignedIn() ? "Manage" : app.google.isSetUp() ? "Sign in" : "Set up", 'data-hub="settings" data-focus="googleBox"'))}
+        ${row("sparkles", "Claude", "Anthropic offers no account sign-in for other apps, so this needs a key", s.anthropicKey ? ["good", "Key added"] : ["", "No key"], btn(s.anthropicKey ? "Change" : "Add key", 'data-hub="settings" data-focus="anthropicKey"'))}
+        ${row("sparkles", "ChatGPT", "OpenAI offers no account sign-in for other apps", ["", "Not available"], "")}
       </div>
 
       <div class="section-head"><h2>AI conversations</h2></div>
