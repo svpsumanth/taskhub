@@ -54,6 +54,26 @@ A `repo`-scope token can access all of your repos. If you'd rather not allow
 that, create a private repo yourself and use a fine-grained token limited to
 *Contents: Read and write* on that one repo (Settings → Advanced).
 
+## Assistant
+
+The **Assistant** screen is a chat that can read and change your tasks and
+press the buttons on your devices. It needs an AI key, added under Settings:
+a Google Gemini key (free, from a personal Google account at
+aistudio.google.com) or a Claude key from Anthropic (paid; with Claude Opus
+5.6 Anthropic keeps request data for 30 days). If both are set it uses Claude.
+
+- It can list, add, change and complete tasks. It cannot delete them.
+- It can only run actions a device already lists. Anything a device has not
+  marked `safe = true` shows a **Run / Don't run** card first.
+- The chat is not saved; it is gone when you reload or press New chat.
+
+## Importing AI conversations
+
+ChatGPT and Claude can email you an export of all your conversations. Under
+**Connections → AI conversations → Import export**, choose that zip (or the
+`conversations.json` inside it), pick a conversation, and Extract pulls the
+tasks out. The file is read in your browser and not uploaded.
+
 ## Devices: run things on your laptop, phone and servers
 
 The **Devices** screen shows buttons for actions you have allowed on each of

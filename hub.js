@@ -262,7 +262,7 @@ export function createHub(app) {
       }).join("");
     }
     return `${pairing}
-      <div class="section-head"><h2>Your devices</h2><button class="btn sm ghost" data-hub="refresh-devices" ${state.loading ? "disabled" : ""}>${ic("refresh")}${state.loading ? "Checking…" : "Refresh"}</button></div>
+      <div class="section-head"><h2>Your devices</h2><button class="btn sm ghost" data-hub="go" data-view="activity">${ic("activity")}Activity</button><button class="btn sm ghost" data-hub="refresh-devices" ${state.loading ? "disabled" : ""}>${ic("refresh")}${state.loading ? "Checking…" : "Refresh"}</button></div>
       ${list}
       <details class="panel fold" ${devices.length ? "" : "open"}><summary><b>Add a device</b>${ic("chevron")}</summary>${setupHTML()}</details>`;
   }
@@ -290,7 +290,8 @@ export function createHub(app) {
     const ingest = on && m.ingestLastRun;
     const claudeStatus = ingest ? ["good", `Checked ${friendlyDateTime(m.ingestLastRun)}`] : ["", "Not turned on"];
     const claudeBtn = btn(ingest ? "Details" : "Turn on", 'data-hub="settings"');
-    const chat = (name) => row("message", name, "Share a chat from its phone app, or paste it in", ["", "Share or paste"], btn("Paste a chat", `data-hub="paste-chat" data-label="${name}"`));
+    const chat = (name, hasExport) => row("message", name, hasExport ? "Paste a chat, or open the file from its data export" : "Share a chat from its phone app, or paste it in", null,
+      (hasExport ? btn("Import export", `data-hub="import-chat" data-label="${name}"`) : "") + btn("Paste a chat", `data-hub="paste-chat" data-label="${name}"`));
 
     return `
       <div class="section-head"><h2>Storage</h2></div>
@@ -311,8 +312,8 @@ export function createHub(app) {
       </div>
 
       <div class="section-head"><h2>AI conversations</h2></div>
-      <div class="panel list">${chat("ChatGPT")}${chat("Claude")}${chat("Gemini")}</div>
-      <p class="muted note">These services don't let a web page sign in and read your chats. Connecting each account directly comes with the Android app.</p>
+      <div class="panel list">${chat("ChatGPT", true)}${chat("Claude", true)}${chat("Gemini", false)}</div>
+      <p class="muted note">These services don't let a web page sign in and read your chats. ChatGPT and Claude can email you an export of all your conversations (Settings, then Data controls or Privacy, then Export); open that zip here and pick a conversation. Connecting each account directly comes with the Android app.</p>
 
       <div class="section-head"><h2>Devices</h2></div>
       <div class="panel list">
@@ -343,7 +344,8 @@ export function createHub(app) {
         : `<p class="muted">Run things on your laptop, your phone or your servers from here. <a href="#" data-hub="go" data-view="devices">Set up a device</a></p>`}
       ${activity.length ? `<div class="last">${activity.slice(0, 2).map((e) => entryHTML(e)).join("")}</div>` : ""}</div>`;
 
-    return `<div class="home-grid">
+    return `<button class="ask-bar" data-hub="go" data-view="assistant">${ic("sparkles")}<span>Ask the assistant, or tell it what to do</span>${ic("chevron")}</button>
+      <div class="home-grid">
         ${card("today", "sun", "Today", String(due.length), due.length ? (overdue ? `${overdue} overdue` : "due today") : "nothing due", titles(due, 3))}
         ${card("review", "inbox", "Review", String(review.length), review.length ? "waiting for you" : "all caught up", titles(review, 3))}
       </div>${devicePanel}`;
@@ -359,6 +361,7 @@ export function createHub(app) {
       case "go": app.setView(d.view); break;
       case "settings": app.openSettings(false, d.focus); break;
       case "paste-chat": app.openExtract("", { type: "chat", label: `${d.label} chat` }); break;
+      case "import-chat": app.importChats(d.label); break;
       case "copy":
         try { await navigator.clipboard.writeText(d.text); toast("Copied"); } catch { toast("Couldn't copy. Your browser blocked clipboard access."); }
         break;
@@ -431,6 +434,9 @@ export function createHub(app) {
     onlineCount: () => devices.filter(isOnline).length,
     // For the assistant (release 2): what exists and how to run it.
     listDevices: () => devices.map((d) => ({ name: d.name, online: isOnline(d), actions: d.actions })),
+    isPaired: () => Boolean(pairingCode()),
+    statusText,
+    recentActivity: (n) => activity.slice(0, n).map((e) => ({ device: e.device, action: e.action, label: e.label, status: e.status, when: e.finished || e.created, output: (e.output || "").slice(0, 600) })),
     runAction,
   };
 }

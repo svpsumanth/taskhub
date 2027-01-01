@@ -3,6 +3,8 @@
 // reads and writes through the GitHub Contents API.
 
 import { createHub } from "./hub.js";
+import { createAssistant } from "./assistant.js";
+import { createChatImport } from "./chatimport.js";
 
 const LS_TASKS = "taskhub.tasks";
 const LS_SETTINGS = "taskhub.settings";
@@ -120,6 +122,16 @@ function upsert(task) {
   saveMeta();
   render();
   scheduleSync();
+}
+
+function updateTask(id, changes) {
+  const t = tasks.find((x) => x.id === id && !x.deleted);
+  if (!t) return null;
+  const next = normalizeTask({ ...t, ...changes });
+  if (next.status === "done" && t.status !== "done") next.completed = nowISO();
+  if (next.status !== "done") next.completed = null;
+  upsert(next);
+  return next;
 }
 
 function addTask(fields) {
@@ -344,7 +356,7 @@ async function refreshIngest(force = false) {
 // ---------- rendering ----------
 const byPriority = (a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999") || a.created.localeCompare(b.created);
 const PRIO_LABEL = { 1: "Urgent", 2: "High", 3: "Normal", 4: "Low" };
-const SRC_ICON = { email: "mail", meeting: "mic", share: "share", chat: "message", paste: "clipboard", device: "terminal" };
+const SRC_ICON = { email: "mail", meeting: "mic", share: "share", chat: "message", paste: "clipboard", device: "terminal", assistant: "sparkles" };
 const VIEWS = {
   review: { title: "Review", icon: "inbox", empty: ["You're all caught up", "Suggestions from your email, meetings and shared messages land here for you to accept or dismiss."] },
   today: { title: "Today", icon: "sun", empty: ["Nothing due today", "Enjoy the quiet, or pull something forward from Anytime."] },
@@ -352,6 +364,7 @@ const VIEWS = {
   anytime: { title: "Anytime", icon: "layers", empty: ["Nothing waiting", "Tasks without a date live here."] },
   done: { title: "Done", icon: "check-circle", empty: ["Nothing completed yet", "Finished tasks collect here."] },
   home: { title: "Home" },
+  assistant: { title: "Assistant" },
   devices: { title: "Devices" },
   activity: { title: "Activity" },
   connections: { title: "Connections" },
@@ -456,6 +469,7 @@ function renderHead() {
   const nDev = hub.deviceCount();
   const sub = {
     home: longDate,
+    assistant: assistant.subtitle(),
     review: [c.review ? `${plural(c.review, "suggestion")} to look over` : "", checked || (c.review ? "" : "From your email, meetings and shares")].filter(Boolean).join(" · "),
     today: [longDate, c.overdue ? `${c.overdue} overdue` : ""].filter(Boolean).join(" · "),
     upcoming: c.upcoming ? `${plural(c.upcoming, "task")} scheduled` : "Tasks with a date in the future",
@@ -499,9 +513,16 @@ function render() {
   $("#subtabs").hidden = !onTasks;
   $("#quickAdd").hidden = $("#parseHint").hidden = !(onTasks || view === "home");
   $("#list").hidden = !onTasks;
-  $("#hubView").hidden = onTasks;
+  $("#hubView").hidden = onTasks || view === "assistant";
+  $("#assistantView").hidden = view !== "assistant";
   $("#banner").hidden = configured() || !live().length || !(onTasks || view === "home");
   const empty = $("#empty");
+  if (view === "assistant") {
+    empty.hidden = true;
+    hub.hide();
+    assistant.render($("#assistantView"));
+    return;
+  }
   if (!onTasks) {
     empty.hidden = true;
     hub.render(view, $("#hubView"), hubDirty);
@@ -1058,7 +1079,15 @@ const hub = createHub({
   $, $$, esc, ic, gh, toast, b64encode, b64decode, friendlyDateTime, plural, sleep, todayStr,
   settings: () => settings, meta: () => meta, configured: () => configured(), repoPath: () => repoPath(),
   liveTasks: () => live(), setView, openSettings, openExtract, addTask, rerenderHead: () => renderHead(),
+  importChats: (label) => chatImport.open(label),
 });
+
+const assistant = createAssistant({
+  esc, ic, todayStr, SDK_URL, CLAUDE_MODEL, GEMINI_MODEL,
+  settings: () => settings, liveTasks: () => live(), addTask, updateTask, openSettings,
+}, hub);
+
+const chatImport = createChatImport({ $, esc, ic, toast, openExtract });
 
 // ---------- boot ----------
 if (matchMedia("(max-width: 600px)").matches) $("#quickInput").placeholder = "Add a task…";

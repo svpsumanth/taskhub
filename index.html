@@ -61,6 +61,7 @@
       <div class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><span>TaskHub</span></div>
       <nav class="nav" id="tabs" aria-label="Sections">
         <button data-view="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="lbl">Home</span></button>
+        <button data-view="assistant"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span class="lbl">Assistant</span></button>
         <div class="nav-label">Tasks</div>
         <button data-view="review"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span class="lbl">Review</span><span class="count hot" data-count="review"></span></button>
         <button data-view="today"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><span class="lbl">Today</span><span class="count" data-count="today"></span></button>
@@ -114,6 +115,7 @@
         <div class="hint" id="parseHint" aria-live="polite"></div>
 
         <div id="hubView" class="hub" hidden></div>
+        <div id="assistantView" class="chat" hidden></div>
         <div id="list"></div>
         <div id="empty" class="empty" hidden></div>
       </div>
@@ -122,11 +124,31 @@
 
   <nav class="mbar" id="mbar" aria-label="Sections">
     <button data-view="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button>
+    <button data-view="assistant"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span>Ask</span></button>
     <button data-view="tasks"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span>Tasks</span><span class="count hot" data-count="review"></span></button>
     <button data-view="devices"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><span>Devices</span></button>
-    <button data-view="activity"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg><span>Activity</span></button>
     <button data-view="connections"><svg class="ic" aria-hidden="true"><use href="#i-plug"/></svg><span>Connect</span></button>
   </nav>
+
+  <!-- Pick a conversation from an exported chat archive -->
+  <dialog id="importDlg" aria-labelledby="importTitle">
+    <div class="dlg">
+      <header class="dlg-head">
+        <h2 id="importTitle">Import a conversation</h2>
+        <button type="button" class="icon-btn" data-close="cancel" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="help" id="importHelp"></p>
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="importPick"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Choose the export file</button>
+          <input type="file" id="importFile" accept=".zip,.json,application/zip,application/json" hidden />
+        </div>
+        <p id="importStatus" class="status" role="status"></p>
+        <input id="importSearch" class="input" type="search" placeholder="Search conversations" aria-label="Search conversations" hidden />
+        <div id="importList" class="import-list"></div>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Run a device action that needs input -->
   <dialog id="runDlg" aria-labelledby="runTitle">

@@ -195,8 +195,30 @@ with a throwaway device (valid request ran, forged one refused; device and
 results removed afterwards). Not tested: Termux, `install-service`, a real
 phone, the "no response" path after a 10-minute wait.
 
+## Session 2, release 2: assistant and chat import (built)
+
+- **`assistant.js`**: chat with tool calls over tasks and devices. Tools are
+  defined once (`TOOLS`) and translated for each provider. Claude goes through
+  the Anthropic SDK (`client.beta.messages.create`, `claude-opus-5-6`, adaptive
+  thinking, effort medium, strict tools, server-side fallbacks); Gemini goes
+  through `generateContent` with `functionDeclarations`. Both loops append the
+  model's turn unchanged and return every tool result in one message. A failed
+  turn is rolled back out of the history.
+- **Approval**: `run_device_action` shows a Run / Don't run card unless the
+  device marks the action `safe`. Requests carry `origin: "assistant"`.
+- **`chatimport.js`**: reads ChatGPT and Claude `conversations.json`, alone or
+  inside the export zip (small built-in zip reader), lists conversations and
+  sends the chosen one to Extract.
+- Phone bar is now Home, Ask, Tasks, Devices, Connect; Activity is linked from
+  Devices and Home.
+
+Tested with scripted stand-ins for both AI services in the browser (tool
+calls, parallel calls, approval allowed and declined, stop, error and refusal
+paths, request shapes) and with made-up export files. **Not tested against
+the real Gemini or Claude APIs (no key in this session) or a real export
+file.** The Gemini docs now lead with a newer Interactions API; this app uses
+`generateContent`, which Google documents as legacy but fully supported.
+
 ### Next
-1. In-app assistant (Gemini or Claude key) with tool calls over tasks and
-   device actions, plus import of exported AI chats.
-2. Task power features.
-3. Android app, starting with a sign-in connector prototype.
+1. Task power features.
+2. Android app, starting with a sign-in connector prototype.

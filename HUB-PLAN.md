@@ -1,7 +1,7 @@
 # Hub plan
 
-**Status:** release 1 is built (hub shell, Connections, Devices with the
-runner, Activity). The assistant, AI-chat import and the Android app are not
+**Status:** releases 1 and 2 are built (hub shell, Connections, Devices with
+the runner, Activity, the assistant, AI-chat import). The Android app is not
 built yet. See the build order at the end.
 
 ## What it becomes
@@ -193,8 +193,8 @@ unknown apps" allowed, since this won't come from the Play Store.
 1. **Done: hub shell and device runner.** Home, Devices, Activity and
    Connections screens; `runner/taskhub_runner.py` for laptops, servers and
    Termux, with signed requests and a per-device allow-list.
-2. **Next: in-app assistant** (brain A) that can manage tasks and propose
-   device actions for approval, and importing exported AI chats into Extract.
+2. **Done: in-app assistant** (brain A) that manages tasks and proposes
+   device actions for approval, and import of exported AI chats into Extract.
 3. **Task power features:** recurring tasks, search and filters, snooze,
    GitHub issues and pull requests as tasks, voice capture.
 4. **Claude-app jobs** (brain B): reply drafts, morning plan, more mailboxes.
