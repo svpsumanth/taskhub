@@ -6,6 +6,7 @@ import { createHub } from "./hub.js";
 import { createAssistant } from "./assistant.js";
 import { createChatImport } from "./chatimport.js";
 import { createGoogle, isClientId } from "./google.js";
+import { isNative, call, on, copyText } from "./native.js";
 
 const LS_TASKS = "taskhub.tasks";
 const REPEATS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
@@ -88,7 +89,17 @@ let view = localStorage.getItem(LS_VIEW) || "home";
 let lastTaskView = localStorage.getItem(LS_VIEW + ".tasks") || "today";
 let hubDirty = true;
 
-function saveLocal() { localStorage.setItem(LS_TASKS, JSON.stringify(tasks)); }
+function saveLocal() { localStorage.setItem(LS_TASKS, JSON.stringify(tasks)); pushReminders(); }
+// In the Android app: tell the phone what is due, for its morning notification.
+let nativeInfo = {};
+function pushReminders() {
+  if (!isNative()) return;
+  clearTimeout(pushReminders._t);
+  pushReminders._t = setTimeout(() => {
+    const due = tasks.filter((t) => !t.deleted && t.status === "open" && t.due).map((t) => ({ title: t.title, due: t.due }));
+    call("reminders.set", { tasks: due.slice(0, 300) }).catch(() => {});
+  }, 1500);
+}
 function saveSettings() { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); }
 // Settings that belong to this browser, not to the GitHub connection.
 const DEVICE_ONLY = ["geminiKey", "anthropicKey", "googleClientId", "googleProject", "googleEmail"];
@@ -711,7 +722,21 @@ document.addEventListener("keydown", (e) => {
 // ---------- dictation ----------
 // Chrome and Android support speech recognition; the button stays hidden elsewhere.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (Recognition) {
+if (isNative()) {
+  // The phone's own speech recognizer.
+  const mic = $("#micBtn");
+  mic.hidden = false;
+  mic.onclick = async () => {
+    const input = $("#quickInput");
+    mic.classList.add("listening");
+    try {
+      const { text } = await call("dictate");
+      if (text) { input.value = (input.value ? input.value.trimEnd() + " " : "") + text; input.dispatchEvent(new Event("input")); }
+    } catch (err) { toast(err.message); }
+    mic.classList.remove("listening");
+    input.focus();
+  };
+} else if (Recognition) {
   const mic = $("#micBtn");
   let listening = null;
   mic.hidden = false;
@@ -815,6 +840,7 @@ function applyTheme(mode) {
   else { delete document.documentElement.dataset.theme; localStorage.removeItem(LS_THEME); }
   const dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   for (const m of $$('meta[name="theme-color"]')) m.content = dark ? "#0f0f12" : "#f5f5f8";
+  if (isNative()) call("ui.theme", { dark }).catch(() => {});
 }
 
 function setStatus(el, text, kind = "") {
@@ -877,13 +903,10 @@ $("#haveTokenBtn").onclick = () => {
 $("#changeTokenBtn").onclick = () => openSettings(true);
 $("#cancelChangeBtn").onclick = () => openSettings(false);
 $("#copyTokenBtn").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(settings.token);
-    toast("Token copied. Paste it into TaskHub on your other device.");
-  } catch { toast("Couldn't copy. Your browser blocked clipboard access."); }
+  toast((await copyText(settings.token)) ? "Token copied. Paste it into TaskHub on your other device." : "Couldn't copy. Your browser blocked clipboard access.");
 };
 $("#copyIngestBtn").onclick = async () => {
-  try { await navigator.clipboard.writeText($("#ingestPrompt").textContent); toast("Copied"); } catch { toast("Couldn't copy."); }
+  toast((await copyText($("#ingestPrompt").textContent)) ? "Copied" : "Couldn't copy.");
 };
 $("#disconnectBtn").onclick = () => {
   const msg = meta.dirty
@@ -911,6 +934,20 @@ function renderGoogle() {
     box.innerHTML = `<div class="btn-row">${gbtn("Sign in with Google")}${google.usesBuiltIn() ? "" : `<button type="button" class="btn sm ghost" data-g="forget">Remove setup</button>`}</div>
       <p class="muted">Google will ask you to allow TaskHub to use Gemini for you. It will describe this as access to your Google Cloud data.</p>
       <p id="googleStatus" class="status" role="status"></p>`;
+  } else if (isNative()) {
+    const line = (text) => `<div class="copy-line"><code>${esc(text)}</code><button type="button" class="btn sm" data-g="copy" data-text="${esc(text)}">Copy</button></div>`;
+    box.innerHTML = `<details class="adv" open><summary>One-time setup for Sign in with Google</summary>
+      <p class="muted">Google only lets registered apps use an account. Registering is free and takes about ten minutes, once. Use a personal Gmail account; school accounts usually block this.</p>
+      <ol class="steps">
+        <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Create a Google Cloud project</a> (any name).</li>
+        <li><a href="https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com" target="_blank" rel="noopener">Turn on the Generative Language API</a> for it.</li>
+        <li>Open <a href="https://console.developers.google.com/auth/overview" target="_blank" rel="noopener">Google Auth platform</a>, fill in the form with audience <b>External</b>, then under Audience add your Gmail address as a test user.</li>
+        <li>Under <a href="https://console.developers.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, create a client of type <b>Android</b> with this package name and SHA-1 fingerprint:
+          ${line(nativeInfo.package || "")}${line(nativeInfo.sha1 || "")}</li>
+        <li>Paste the project number (on the project's Welcome page in the Cloud console):
+          <div class="copy-line"><input id="googleClientId" class="input" inputmode="numeric" placeholder="123456789012" autocomplete="off" /><button type="button" class="btn" data-g="save-id">Save</button></div></li>
+      </ol>
+      <p id="googleStatus" class="status" role="status"></p></details>`;
   } else {
     box.innerHTML = `<details class="adv" open><summary>One-time setup for Sign in with Google</summary>
       <p class="muted">Google only shows its sign-in window to apps that are registered with it. Registering is free and takes about ten minutes, once. Use a personal Gmail account; school accounts usually block this.</p>
@@ -919,7 +956,7 @@ function renderGoogle() {
         <li><a href="https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com" target="_blank" rel="noopener">Turn on the Generative Language API</a> for it.</li>
         <li>Open <a href="https://console.developers.google.com/auth/overview" target="_blank" rel="noopener">Google Auth platform</a>, fill in the form with audience <b>External</b>, then under Audience add your Gmail address as a test user.</li>
         <li>Under <a href="https://console.developers.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, create a client of type <b>Web application</b> with this authorized JavaScript origin:
-          <div class="copy-line"><code>${esc(location.origin)}</code><button type="button" class="btn sm" data-g="copy-origin">Copy</button></div></li>
+          <div class="copy-line"><code>${esc(location.origin)}</code><button type="button" class="btn sm" data-g="copy" data-text="${esc(location.origin)}">Copy</button></div></li>
         <li>Paste the client ID it gives you:
           <div class="copy-line"><input id="googleClientId" class="input" placeholder="1234567890-abc….apps.googleusercontent.com" autocomplete="off" /><button type="button" class="btn" data-g="save-id">Save</button></div></li>
       </ol>
@@ -931,11 +968,17 @@ $("#googleBox").addEventListener("click", async (e) => {
   if (!b) return;
   const status = $("#googleStatus");
   switch (b.dataset.g) {
-    case "copy-origin":
-      try { await navigator.clipboard.writeText(location.origin); toast("Copied"); } catch { toast("Couldn't copy. Select the text instead."); }
-      break;
+    case "copy": toast((await copyText(b.dataset.text)) ? "Copied" : "Couldn't copy. Select the text instead."); break;
     case "save-id": {
       const v = $("#googleClientId").value.trim();
+      if (isNative()) {
+        const num = (v.match(/^\d{6,}/) || [])[0];
+        if (!num) { setStatus(status, "That doesn't look like a project number. It is a long number, like 123456789012.", "bad"); break; }
+        settings.googleProject = num;
+        saveSettings();
+        renderGoogle();
+        break;
+      }
       if (!isClientId(v)) { setStatus(status, "That doesn't look like a client ID. It ends in .apps.googleusercontent.com.", "bad"); break; }
       settings.googleClientId = v;
       saveSettings();
@@ -1087,6 +1130,11 @@ $("#connectForm").addEventListener("submit", async (e) => {
 });
 
 $("#exportBtn").onclick = () => {
+  if (isNative()) {
+    call("saveFile", { name: "tasks.json", mime: "application/json", text: serialize(tasks) })
+      .then((r) => { if (r.saved) toast("Saved"); }, (err) => toast(err.message));
+    return;
+  }
   const blob = new Blob([serialize(tasks)], { type: "application/json" });
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "tasks.json" });
   a.click();
@@ -1259,6 +1307,9 @@ function handleShare() {
   const title = q.get("title") || "", text = q.get("text") || "", url = q.get("url") || "";
   if (!title && !text && !url && !q.has("extract")) return;
   history.replaceState(null, "", location.pathname);
+  takeShare({ title, text, url });
+}
+function takeShare({ title = "", text = "", url = "" }) {
   // Android puts the message in `text`; `title` is usually just a subject line.
   const body = [text || title, url && !text.includes(url) ? url : ""].filter(Boolean).join("\n");
   openExtract(body, { type: "share", label: "shared", ...(safeUrl(url) ? { url } : {}) });
@@ -1270,6 +1321,7 @@ const hub = createHub({
   settings: () => settings, meta: () => meta, configured: () => configured(), repoPath: () => repoPath(),
   liveTasks: () => live(), setView, openSettings, openExtract, addTask, rerenderHead: () => renderHead(),
   importChats: (label) => chatImport.open(label),
+  remoteChats: (label, items, fetchOne) => chatImport.openRemote(label, items, fetchOne),
   allTasks: () => tasks, saveSettings: () => saveSettings(), saveMeta: () => saveMeta(), google,
 });
 
@@ -1297,7 +1349,49 @@ window.addEventListener("storage", (e) => {
 setInterval(() => { if (!document.hidden) sync(); }, 60_000);
 setInterval(render, 5 * 60_000); // keep "Today"/"Overdue" correct across midnight
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(console.error);
+if ("serviceWorker" in navigator && !isNative()) navigator.serviceWorker.register("sw.js").catch(console.error);
+
+// ---------- inside the Android app ----------
+if (isNative()) {
+  document.documentElement.classList.add("native");
+  on("share", takeShare);
+  // A chat the user pulled from the in-app Claude, ChatGPT or Gemini screen.
+  on("chat", ({ service = "Chat", title = "", text = "", url = "" }) => {
+    if (!text.trim()) { toast("That page had no text to read."); return; }
+    openExtract(text, { type: "chat", label: `${service}: ${title}`.slice(0, 80), ...(safeUrl(url) ? { url } : {}) });
+  });
+  on("resume", () => { hub.refreshNative(); scheduleSync(200); });
+  // The phone's back button: close what is open, then go Home, then leave.
+  window.__taskhubBack = () => {
+    const d = document.querySelector("dialog[open]");
+    if (d) { d.close(); return true; }
+    if (view !== "home") { setView("home"); return true; }
+    return false;
+  };
+  $("#phoneSec").hidden = false;
+  const remindStatus = (text, kind = "") => setStatus($("#remindStatus"), text, kind);
+  $("#remindToggle").onchange = async (e) => {
+    try {
+      const r = await call("reminders.enable", { on: e.target.checked });
+      e.target.checked = r.enabled;
+      remindStatus(e.target.checked && !r.enabled ? "Notifications are turned off for TaskHub in Android's settings." : "", "bad");
+    } catch (err) { e.target.checked = false; remindStatus(err.message, "bad"); }
+  };
+  $("#remindTest").onclick = async () => {
+    try {
+      const r = await call("reminders.test");
+      remindStatus(!r.allowed ? "Notifications are turned off for TaskHub in Android's settings." : r.shown ? "" : "Nothing is due today, so there is nothing to show.", r.allowed ? "" : "bad");
+    } catch (err) { remindStatus(err.message, "bad"); }
+  };
+  call("ready").then((info) => {
+    nativeInfo = info;
+    $("#remindToggle").checked = Boolean(info.reminders);
+    if (info.share) takeShare(info.share);
+    applyTheme(localStorage.getItem(LS_THEME) || "auto");
+    pushReminders();
+    render();
+  }).catch(console.error);
+}
 
 // exported for tests
 window.__taskhub = { parseQuick, merge, serialize, normalizeTask, nextDue };

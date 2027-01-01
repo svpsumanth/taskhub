@@ -3,6 +3,8 @@
 // the app needs a client ID from a Google Cloud project (a one-time setup;
 // the ID is a public name, not a secret).
 
+import { isNative, call } from "./native.js";
+
 const GSI_SRC = "https://accounts.google.com/gsi/client";
 const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/models";
 // The two scopes Google's own guide uses for the Gemini API, plus the address
@@ -26,6 +28,14 @@ export function createGoogle(app) {
   const clientId = () => app.settings().googleClientId || BUILT_IN_CLIENT_ID;
   // A client ID starts with the number of the project it belongs to.
   const project = () => app.settings().googleProject || clientId().split("-")[0];
+  // In the Android app the phone's own Google account is used, so only the
+  // project number is needed; in a browser the web client ID is.
+  const isSetUp = () => (isNative() ? /^\d{6,}$/.test(project()) : isClientId(clientId()));
+  const keep = (value, seconds) => {
+    token = { value, expires: Date.now() + seconds * 1000 };
+    sessionStorage.setItem(SS_TOKEN, JSON.stringify(token));
+    return value;
+  };
   const tokenValid = () => Boolean(token && token.expires - 60_000 > Date.now());
 
   function loadScript() {
@@ -43,7 +53,12 @@ export function createGoogle(app) {
   // Ask Google for a token. Opens Google's own window; it closes by itself
   // when this account has already agreed. Must follow a click or key press.
   async function requestToken(choose = false) {
-    if (!isClientId(clientId())) throw new Error("Google sign-in isn't set up yet. Open Settings to finish it.");
+    if (!isSetUp()) throw new Error("Google sign-in isn't set up yet. Open Settings to finish it.");
+    if (isNative()) {
+      if (token) await call("google.clearToken", { token: token.value }).catch(() => {});
+      const r = await call("google.token", { scopes: SCOPES.split(" ") });
+      return keep(r.token, 50 * 60);
+    }
     await loadScript();
     return new Promise((resolve, reject) => {
       const client = window.google.accounts.oauth2.initTokenClient({
@@ -53,9 +68,7 @@ export function createGoogle(app) {
         prompt: choose ? "select_account" : "",
         callback: (r) => {
           if (r.error || !r.access_token) { reject(new Error(r.error_description || "Google didn't allow the sign-in.")); return; }
-          token = { value: r.access_token, expires: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
-          sessionStorage.setItem(SS_TOKEN, JSON.stringify(token));
-          resolve(token.value);
+          resolve(keep(r.access_token, Number(r.expires_in) || 3600));
         },
         error_callback: (e) => reject(new Error(
           e?.type === "popup_closed" ? "The Google window was closed before finishing."
@@ -85,10 +98,11 @@ export function createGoogle(app) {
     sessionStorage.removeItem(SS_TOKEN);
     delete app.settings().googleEmail;
     app.saveSettings();
-    if (old && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(old, () => {});
+    if (isNative()) call("google.signOut", { token: old || "" }).catch(() => {});
+    else if (old && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(old, () => {});
   }
 
-  const isSignedIn = () => Boolean(app.settings().googleEmail && isClientId(clientId()));
+  const isSignedIn = () => Boolean(app.settings().googleEmail && isSetUp());
 
   // One Gemini request, as the signed-in person if there is one, else with the key.
   async function gemini(model, body) {
@@ -99,15 +113,15 @@ export function createGoogle(app) {
     const headers = async () => ({ Authorization: `Bearer ${tokenValid() ? token.value : await requestToken()}`, "x-goog-user-project": project() });
     let res = await send(await headers());
     if (res.status === 401) { // the token was revoked or expired early: ask once more
-      token = null;
+      if (token) token.expires = 0;
       res = await send(await headers());
     }
     return res;
   }
 
   return {
-    isSetUp: () => isClientId(clientId()),
-    usesBuiltIn: () => !app.settings().googleClientId && isClientId(BUILT_IN_CLIENT_ID),
+    isSetUp,
+    usesBuiltIn: () => !isNative() && !app.settings().googleClientId && isClientId(BUILT_IN_CLIENT_ID),
     isSignedIn, signIn, signOut, gemini,
     email: () => app.settings().googleEmail || "",
   };

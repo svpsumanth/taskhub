@@ -486,3 +486,16 @@ select.input { appearance: auto; }
 #googleBox .copy-line { margin-top: 6px; }
 #googleBox .copy-line .input { flex: 1; min-width: 0; }
 .tile .ic use[href="#i-google"] { stroke: none; }
+
+/* ---------- Android app extras ---------- */
+.tick { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+.tick input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.pa { display: grid; gap: 10px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle); }
+.pa .field { margin: 0; }
+.pa-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.input.mono { font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.device .adv { margin-top: 12px; }
+.device .adv code { font-size: 12.5px; }
+html.native { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+@media (max-width: 600px) { .conn-row { flex-wrap: wrap; } .conn-row .row-btns { width: 100%; justify-content: flex-start; padding-left: 46px; } }

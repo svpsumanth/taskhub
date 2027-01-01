@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">TaskHub</string>
+    <string name="channel_due">Due today</string>
+</resources>

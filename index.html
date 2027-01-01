@@ -159,6 +159,27 @@
     </div>
   </dialog>
 
+  <!-- Android app: the buttons this phone offers -->
+  <dialog id="phoneDlg" aria-labelledby="phoneTitle">
+    <div class="dlg">
+      <header class="dlg-head">
+        <h2 id="phoneTitle">Actions on this phone</h2>
+        <button type="button" class="icon-btn" data-close="cancel" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="help">Each action is a button that runs one command in Termux. The assistant can only press these buttons; it can never send a command of its own.</p>
+        <div id="phoneActions"></div>
+        <div class="btn-row"><button type="button" class="btn sm" id="phoneAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add an action</button></div>
+        <p id="phoneStatus" class="status" role="status"></p>
+      </div>
+      <footer class="dlg-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close="cancel">Cancel</button>
+        <button type="button" class="btn primary" id="phoneSave">Save</button>
+      </footer>
+    </div>
+  </dialog>
+
   <!-- Run a device action that needs input -->
   <dialog id="runDlg" aria-labelledby="runTitle">
     <form method="dialog" id="runForm">
@@ -344,6 +365,13 @@
               <input id="anthropicKey" type="password" class="input" placeholder="sk-ant-…" autocomplete="off" />
             </label>
           </details>
+        </section>
+
+        <section class="set-sec" id="phoneSec" hidden>
+          <h3>On this phone</h3>
+          <label class="tick"><input type="checkbox" id="remindToggle" /><span>Notify me at 8:00 about what is due today</span></label>
+          <div class="btn-row"><button type="button" id="remindTest" class="btn sm">Show it now</button></div>
+          <p id="remindStatus" class="status" role="status"></p>
         </section>
 
         <section class="set-sec">

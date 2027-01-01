@@ -110,6 +110,7 @@ export const conversationText = (c) => c.messages.map((m) => `${m.who}: ${m.text
 export function createChatImport(app) {
   const { $, esc, openExtract } = app;
   let conversations = [];
+  let remote = null; // { label, items, fetchOne }: chats listed by the Android app
   const SHOWN = 150;
 
   function status(text, kind = "") {
@@ -120,6 +121,15 @@ export function createChatImport(app) {
 
   function drawList() {
     const q = $("#importSearch").value.trim().toLowerCase();
+    if (remote) {
+      const found = q ? remote.items.filter((c) => String(c.title).toLowerCase().includes(q)) : remote.items;
+      $("#importList").innerHTML = found.slice(0, SHOWN).map((c) => `<button type="button" class="import-item" data-r="${remote.items.indexOf(c)}">
+          <span class="import-title">${esc(c.title || "Untitled")}</span>
+          <span class="muted">${esc(remote.label)}${c.when ? " · " + esc(new Date(typeof c.when === "number" ? c.when * 1000 : c.when).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })) : ""}</span>
+        </button>`).join("");
+      status(`${found.length} recent chat${found.length === 1 ? "" : "s"}. Pick one to pull tasks out of it.`);
+      return;
+    }
     const matches = q ? conversations.filter((c) => c.title.toLowerCase().includes(q) || c.messages.some((m) => m.text.toLowerCase().includes(q))) : conversations;
     $("#importList").innerHTML = matches.slice(0, SHOWN).map((c) => `<button type="button" class="import-item" data-i="${conversations.indexOf(c)}">
         <span class="import-title">${esc(c.title)}</span>
@@ -151,7 +161,18 @@ export function createChatImport(app) {
     }
   };
   $("#importSearch").oninput = drawList;
-  $("#importList").onclick = (e) => {
+  $("#importList").onclick = async (e) => {
+    const r = e.target.closest("[data-r]");
+    if (r && remote) {
+      const { label, fetchOne } = remote, item = remote.items[Number(r.dataset.r)];
+      status("Opening the chat…");
+      try {
+        const c = await fetchOne(item);
+        $("#importDlg").close();
+        openExtract(conversationText(c), { type: "chat", label: `${label}: ${c.title || item.title}`.slice(0, 80) });
+      } catch (err) { console.error(err); status(err.message || "Couldn't open that chat.", "bad"); }
+      return;
+    }
     const b = e.target.closest("[data-i]");
     if (!b) return;
     const c = conversations[Number(b.dataset.i)];
@@ -160,7 +181,20 @@ export function createChatImport(app) {
   };
 
   return {
+    openRemote(label, items, fetchOne) {
+      remote = { label, items, fetchOne };
+      $("#importTitle").textContent = `${label} chats`;
+      $("#importHelp").textContent = `Your recent ${label} chats, read on this phone. Nothing is uploaded until you pull tasks from one.`;
+      $("#importPick").hidden = true;
+      $("#importSearch").hidden = false;
+      $("#importSearch").value = "";
+      drawList();
+      $("#importDlg").showModal();
+    },
     open(label) {
+      remote = null;
+      $("#importTitle").textContent = "Import a conversation";
+      $("#importPick").hidden = false;
       $("#importHelp").textContent = `Ask ${label || "the service"} for an export of your data (in its settings), download the zip it emails you, and choose it here. It is read on this device and not uploaded anywhere.`;
       if (!conversations.length) { status(""); $("#importList").innerHTML = ""; $("#importSearch").hidden = true; }
       $("#importDlg").showModal();
