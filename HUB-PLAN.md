@@ -62,7 +62,7 @@ A browser app can't start Termux or open SSH. A runner on the device can.
   wake lock); on the laptop, as a user service.
 - **Actions live on the device, not in the repo.** Each device has a local
   file listing what it will do, for example:
-  `fpga-status = ssh myserver 'squeue -u me'`, `backup-notes`, `wake-desktop`.
+  `queue-status = ssh myserver 'squeue -u me'`, `backup-notes`, `wake-desktop`.
   A request can only name one of those and fill in checked parameters. The
   repo never carries a shell command.
 - **SSH:** the runner uses the keys already on that device. Keys and
