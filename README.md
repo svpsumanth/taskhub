@@ -54,9 +54,36 @@ A `repo`-scope token can access all of your repos. If you'd rather not allow
 that, create a private repo yourself and use a fine-grained token limited to
 *Contents: Read and write* on that one repo (Settings → Advanced).
 
+## Devices: run things on your laptop, phone and servers
+
+The **Devices** screen shows buttons for actions you have allowed on each of
+your machines. Pressing one runs it there and shows the output in the app.
+
+1. In the app, open **Devices** and create a pairing code.
+2. On the machine (a laptop, a server, or an Android phone with Termux),
+   install Python 3.11+, git and the GitHub CLI, then run `gh auth login` and
+   `gh auth setup-git`.
+3. Download `runner/taskhub_runner.py` (the Devices screen shows the exact
+   command), run `python3 taskhub_runner.py setup`, then `run`. Use
+   `install-service` to start it automatically.
+4. Edit `~/.config/taskhub-runner/actions.toml` on that machine to add your
+   own actions, for example an SSH command to one of your servers.
+
+How it stays safe:
+
+- The app and the runner talk through a separate `hub` branch of your private
+  data repo. Nothing connects to your machines from outside.
+- A device only runs actions listed in its own `actions.toml`. The app picks
+  an action by name and can fill in parameters that match the pattern you set.
+  It cannot send a command.
+- Every request is signed with the pairing code, which is stored only in your
+  browser and on your devices, never in the repo. A request expires after ten
+  minutes and runs once.
+- SSH keys stay on the device that uses them.
+
 ## Privacy notes
 
-- The token and API key live only in each browser's local storage. Revoke a
+- The token, API keys and pairing code live only in each browser's local storage. Revoke a
   token on GitHub at any time (Settings → Developer settings → Tokens) if a
   device is lost.
 - If the app repo is public, only the code is public. Your tasks are in the

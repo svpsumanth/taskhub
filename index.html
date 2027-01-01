@@ -41,6 +41,16 @@
       <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
       <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#logoGrad)" stroke="none"/><path d="m9.5 16.5 4.4 4.4 8.6-9.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b7bf2"/><stop offset="1" stop-color="#4a4ac8"/></linearGradient>
     </defs>
@@ -49,12 +59,18 @@
   <div class="app">
     <aside class="side">
       <div class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><span>TaskHub</span></div>
-      <nav class="nav" id="tabs" aria-label="Views">
-        <button data-view="review"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span class="lbl">Review</span><span class="count hot" id="reviewCount"></span></button>
-        <button data-view="today"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><span class="lbl">Today</span><span class="count" id="todayCount"></span></button>
-        <button data-view="upcoming"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="lbl">Upcoming</span><span class="count" id="upcomingCount"></span></button>
-        <button data-view="anytime"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span class="lbl">Anytime</span><span class="count" id="anytimeCount"></span></button>
+      <nav class="nav" id="tabs" aria-label="Sections">
+        <button data-view="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="lbl">Home</span></button>
+        <div class="nav-label">Tasks</div>
+        <button data-view="review"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span class="lbl">Review</span><span class="count hot" data-count="review"></span></button>
+        <button data-view="today"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><span class="lbl">Today</span><span class="count" data-count="today"></span></button>
+        <button data-view="upcoming"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="lbl">Upcoming</span><span class="count" data-count="upcoming"></span></button>
+        <button data-view="anytime"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span class="lbl">Anytime</span><span class="count" data-count="anytime"></span></button>
         <button data-view="done"><svg class="ic" aria-hidden="true"><use href="#i-check-circle"/></svg><span class="lbl">Done</span></button>
+        <div class="nav-label">Hub</div>
+        <button data-view="devices"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><span class="lbl">Devices</span><span class="count" data-count="devices"></span></button>
+        <button data-view="activity"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg><span class="lbl">Activity</span></button>
+        <button data-view="connections"><svg class="ic" aria-hidden="true"><use href="#i-plug"/></svg><span class="lbl">Connections</span></button>
       </nav>
       <div class="side-foot">
         <button class="side-row js-sync" title="Sync now"><span class="dot"></span><span class="sync-text">Not connected</span></button>
@@ -75,6 +91,14 @@
           </div>
         </header>
 
+        <nav class="subtabs" id="subtabs" aria-label="Task views" hidden>
+          <button data-view="review">Review<span class="count hot" data-count="review"></span></button>
+          <button data-view="today">Today<span class="count" data-count="today"></span></button>
+          <button data-view="upcoming">Upcoming</button>
+          <button data-view="anytime">Anytime</button>
+          <button data-view="done">Done</button>
+        </nav>
+
         <div id="banner" class="banner" hidden>
           <svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>
           <span>These tasks are saved on this device only.</span>
@@ -89,11 +113,36 @@
         </form>
         <div class="hint" id="parseHint" aria-live="polite"></div>
 
+        <div id="hubView" class="hub" hidden></div>
         <div id="list"></div>
         <div id="empty" class="empty" hidden></div>
       </div>
     </main>
   </div>
+
+  <nav class="mbar" id="mbar" aria-label="Sections">
+    <button data-view="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button>
+    <button data-view="tasks"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span>Tasks</span><span class="count hot" data-count="review"></span></button>
+    <button data-view="devices"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><span>Devices</span></button>
+    <button data-view="activity"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg><span>Activity</span></button>
+    <button data-view="connections"><svg class="ic" aria-hidden="true"><use href="#i-plug"/></svg><span>Connect</span></button>
+  </nav>
+
+  <!-- Run a device action that needs input -->
+  <dialog id="runDlg" aria-labelledby="runTitle">
+    <form method="dialog" id="runForm">
+      <header class="dlg-head">
+        <h2 id="runTitle">Run</h2>
+        <button type="button" class="icon-btn" data-close="cancel" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body" id="runFields"></div>
+      <footer class="dlg-foot">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close="cancel">Cancel</button>
+        <button value="run" class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>Run</button>
+      </footer>
+    </form>
+  </dialog>
 
   <!-- Edit task -->
   <dialog id="editDlg" aria-labelledby="editTitle">

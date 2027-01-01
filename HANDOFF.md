@@ -157,6 +157,46 @@ Claude API (needs a key).
 
 ### Direction the user asked for
 TaskHub should grow into a personal hub: an AI assistant on top, tasks as one
-module, and **device control** as another (a runner in Termux and on the
-laptop that watches the data repo, runs allow-listed actions locally or over
-SSH, and writes results back). Not designed or built yet.
+module, device control as another, and one Connections screen listing every
+account and source. Web first, then a native Android app. Full plan:
+`HUB-PLAN.md`.
+
+## Session 2, release 1: hub shell and device control (built)
+
+- **Navigation**: Home, the five task views, then Devices, Activity and
+  Connections. On phones a bottom bar (Home, Tasks, Devices, Activity,
+  Connect) with the task views as pills under the title.
+- **`hub.js`** renders the four hub screens and owns device state. `app.js`
+  passes it helpers through `createHub({...})` and calls `hub.render(view, el)`
+  for non-task views. It exposes `listDevices()` and `runAction()` for the
+  assistant to use later.
+- **`hubproto.js`**: request format and HMAC-SHA256 signing, shared by the
+  app. The runner has the same `canonical()` in Python; the two were checked
+  to produce identical signatures.
+- **`runner/taskhub_runner.py`** (Python 3.11+, standard library only):
+  `setup`, `run`, `status`, `install-service` (systemd user unit, or
+  Termux:Boot), `unregister`. Config in `~/.config/taskhub-runner/`.
+- **Message bus**: orphan branch `hub` in the data repo with
+  `requests/<id>.json`, `results/<id>.json`, `devices/<name>.json`. The app
+  uses the Contents API with `branch: "hub"` / `?ref=hub`.
+- **Safety**: per-device allow-list in `actions.toml`; parameters validated by
+  regex on both sides and passed as `$P_NAME` environment variables; requests
+  signed with a pairing code kept out of the repo, expire after 10 minutes,
+  run once; actions proposed by an assistant must be approved unless the
+  action is marked `safe` (the flag exists, the assistant does not yet).
+- **Connections** lists GitHub, Gmail/Calendar/Meetings (through the Claude
+  app ingest), Gemini and Claude keys, AI chats (paste or share for now) and
+  devices.
+
+Tested: runner against a local bare repo (valid run, bad parameter, wrong
+code, tampered, expired, unknown action, other device, replay), the screens
+against an in-page fake GitHub, and the runner against the real data repo
+with a throwaway device (valid request ran, forged one refused; device and
+results removed afterwards). Not tested: Termux, `install-service`, a real
+phone, the "no response" path after a 10-minute wait.
+
+### Next
+1. In-app assistant (Gemini or Claude key) with tool calls over tasks and
+   device actions, plus import of exported AI chats.
+2. Task power features.
+3. Android app, starting with a sign-in connector prototype.

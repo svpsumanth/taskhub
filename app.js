@@ -2,6 +2,8 @@
 // No build step, no server: tasks live in a JSON file that every device
 // reads and writes through the GitHub Contents API.
 
+import { createHub } from "./hub.js";
+
 const LS_TASKS = "taskhub.tasks";
 const LS_SETTINGS = "taskhub.settings";
 const LS_VIEW = "taskhub.view";
@@ -77,7 +79,9 @@ let settings = loadJSON(LS_SETTINGS, {});
 if (!settings || typeof settings !== "object") settings = {};
 let meta = loadJSON(LS_META, {});      // { dirty, lastSync, private, ingestLastRun, ingestChecked }
 if (!meta || typeof meta !== "object") meta = {};
-let view = localStorage.getItem(LS_VIEW) || "today";
+let view = localStorage.getItem(LS_VIEW) || "home";
+let lastTaskView = localStorage.getItem(LS_VIEW + ".tasks") || "today";
+let hubDirty = true;
 
 function saveLocal() { localStorage.setItem(LS_TASKS, JSON.stringify(tasks)); }
 function saveSettings() { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); }
@@ -332,6 +336,7 @@ async function refreshIngest(force = false) {
     meta.ingestChecked = Date.now();
     saveMeta();
     renderHead();
+    if (view === "connections") { hubDirty = true; render(); }
     if ($("#settingsDlg").open) renderSettings();
   } catch { /* purely informational */ }
 }
@@ -339,15 +344,22 @@ async function refreshIngest(force = false) {
 // ---------- rendering ----------
 const byPriority = (a, b) => a.priority - b.priority || (a.due || "9999").localeCompare(b.due || "9999") || a.created.localeCompare(b.created);
 const PRIO_LABEL = { 1: "Urgent", 2: "High", 3: "Normal", 4: "Low" };
-const SRC_ICON = { email: "mail", meeting: "mic", share: "share", chat: "message", paste: "clipboard" };
+const SRC_ICON = { email: "mail", meeting: "mic", share: "share", chat: "message", paste: "clipboard", device: "terminal" };
 const VIEWS = {
   review: { title: "Review", icon: "inbox", empty: ["You're all caught up", "Suggestions from your email, meetings and shared messages land here for you to accept or dismiss."] },
   today: { title: "Today", icon: "sun", empty: ["Nothing due today", "Enjoy the quiet, or pull something forward from Anytime."] },
   upcoming: { title: "Upcoming", icon: "calendar", empty: ["Nothing scheduled", "Give a task a date and it shows up here."] },
   anytime: { title: "Anytime", icon: "layers", empty: ["Nothing waiting", "Tasks without a date live here."] },
   done: { title: "Done", icon: "check-circle", empty: ["Nothing completed yet", "Finished tasks collect here."] },
+  home: { title: "Home" },
+  devices: { title: "Devices" },
+  activity: { title: "Activity" },
+  connections: { title: "Connections" },
 };
-if (!VIEWS[view]) view = "today";
+const TASK_VIEWS = ["review", "today", "upcoming", "anytime", "done"];
+const isTaskView = (v = view) => TASK_VIEWS.includes(v);
+if (!VIEWS[view]) view = "home";
+if (!isTaskView(lastTaskView)) lastTaskView = "today";
 
 function sourceLabel(s) {
   if (!s || !s.type || s.type === "manual") return "";
@@ -431,19 +443,31 @@ function counts() {
   };
 }
 
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
 function renderHead() {
   const c = counts();
-  $("#viewTitle").textContent = VIEWS[view].title;
+  const longDate = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  $("#viewTitle").textContent = view === "home" ? greeting() : VIEWS[view].title;
   const checked = configured() && meta.ingestLastRun ? `Email and meetings checked ${friendlyDateTime(meta.ingestLastRun)}` : "";
+  const nDev = hub.deviceCount();
   const sub = {
+    home: longDate,
     review: [c.review ? `${plural(c.review, "suggestion")} to look over` : "", checked || (c.review ? "" : "From your email, meetings and shares")].filter(Boolean).join(" · "),
-    today: [new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }), c.overdue ? `${c.overdue} overdue` : ""].filter(Boolean).join(" · "),
+    today: [longDate, c.overdue ? `${c.overdue} overdue` : ""].filter(Boolean).join(" · "),
     upcoming: c.upcoming ? `${plural(c.upcoming, "task")} scheduled` : "Tasks with a date in the future",
     anytime: c.anytime ? `${plural(c.anytime, "task")} without a date` : "Tasks without a date",
     done: c.done ? `${c.done} completed` : "Finished tasks",
+    devices: nDev ? `${plural(nDev, "device")} · ${hub.onlineCount()} online` : "Run things on your laptop, phone and servers",
+    activity: "What your devices have run",
+    connections: "Every account and source the hub can use",
   }[view];
   $("#viewSub").textContent = sub;
-  for (const k of ["review", "today", "upcoming", "anytime"]) $(`#${k}Count`).textContent = c[k] || "";
+  const shown = { ...c, devices: nDev };
+  for (const el of $$("[data-count]")) el.textContent = shown[el.dataset.count] || "";
 }
 
 function emptyHTML() {
@@ -465,30 +489,51 @@ function emptyHTML() {
 }
 
 function render() {
-  for (const b of $$("#tabs button")) {
-    const on = b.dataset.view === view;
+  const onTasks = isTaskView();
+  for (const b of $$("#tabs button, #mbar button, #subtabs button")) {
+    const on = b.dataset.view === view || (b.dataset.view === "tasks" && onTasks);
     b.classList.toggle("active", on);
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
   renderHead();
+  $("#subtabs").hidden = !onTasks;
+  $("#quickAdd").hidden = $("#parseHint").hidden = !(onTasks || view === "home");
+  $("#list").hidden = !onTasks;
+  $("#hubView").hidden = onTasks;
+  $("#banner").hidden = configured() || !live().length || !(onTasks || view === "home");
+  const empty = $("#empty");
+  if (!onTasks) {
+    empty.hidden = true;
+    hub.render(view, $("#hubView"), hubDirty);
+    hubDirty = false;
+    return;
+  }
+  hub.hide();
   const gs = groups().filter(([, l]) => l.length);
   $("#list").innerHTML = gs.map(([name, l, kind]) =>
     `<section class="group"><h2 class="group-head ${kind || ""}"><span>${esc(name)}</span><span class="n">${l.length}</span></h2><ul class="card">${l.map(taskHTML).join("")}</ul></section>`).join("");
-  const empty = $("#empty");
   empty.hidden = gs.length > 0;
   empty.innerHTML = gs.length ? "" : emptyHTML();
-  $("#banner").hidden = configured() || !live().length;
+}
+
+function setView(v) {
+  if (v === "tasks") v = lastTaskView;
+  if (!VIEWS[v]) return;
+  view = v;
+  localStorage.setItem(LS_VIEW, view);
+  if (isTaskView()) { lastTaskView = view; localStorage.setItem(LS_VIEW + ".tasks", view); }
+  hubDirty = true;
+  render();
+  window.scrollTo({ top: 0 });
 }
 
 // ---------- events ----------
-$("#tabs").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-view]");
-  if (!b) return;
-  view = b.dataset.view;
-  localStorage.setItem(LS_VIEW, view);
-  render();
-  window.scrollTo({ top: 0 });
-});
+for (const nav of $$("#tabs, #mbar, #subtabs")) {
+  nav.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-view]");
+    if (b) setView(b.dataset.view);
+  });
+}
 
 function hintHTML(p) {
   const bits = [];
@@ -512,7 +557,7 @@ $("#quickAdd").addEventListener("submit", (e) => {
   $("#quickInput").value = "";
   $("#parseHint").innerHTML = "";
   const landed = !p.due ? "anytime" : p.due <= todayStr() ? "today" : "upcoming";
-  if (landed !== view) toast(p.due ? `Added for ${friendlyDate(p.due)}` : "Added to Anytime", { label: "Show", fn: () => { view = landed; localStorage.setItem(LS_VIEW, view); render(); } });
+  if (landed !== view) toast(p.due ? `Added for ${friendlyDate(p.due)}` : "Added to Anytime", { label: "Show", fn: () => setView(landed) });
 });
 
 function act(el, li) {
@@ -658,7 +703,7 @@ function renderSettings() {
   for (const r of $$('#themeSeg input')) r.checked = r.value === theme;
 }
 
-function openSettings(changeToken = false) {
+function openSettings(changeToken = false, focusId = "") {
   changingToken = changeToken && configured();
   const f = $("#connectForm");
   for (const k of CONNECT_KEYS) f[k].value = k === "token" ? "" : settings[k] || "";
@@ -666,10 +711,13 @@ function openSettings(changeToken = false) {
   renderSettings();
   const dlg = $("#settingsDlg");
   if (!dlg.open) { dlg.showModal(); dlg.querySelector(".dlg-body").scrollTop = 0; }
+  if (focusId && $("#" + focusId)) { $("#" + focusId).scrollIntoView({ block: "center" }); $("#" + focusId).focus(); }
   if (configured()) refreshIngest(true);
 }
 for (const b of $$(".js-settings")) b.onclick = () => openSettings();
 for (const b of $$(".js-sync")) b.onclick = () => (configured() ? sync() : openSettings());
+
+$("#settingsDlg").addEventListener("close", () => { hubDirty = true; render(); });
 
 $("#haveTokenBtn").onclick = () => {
   const help = $("#haveTokenHelp");
@@ -955,7 +1003,7 @@ $("#addRawBtn").onclick = () => {
 $("#runExtractBtn").onclick = async () => {
   const text = $("#extractText").value.trim();
   if (!text) return;
-  if (!hasAI()) { $("#extractDlg").close(); openSettings(); $("#geminiKey").focus(); return; }
+  if (!hasAI()) { $("#extractDlg").close(); openSettings(false, "geminiKey"); return; }
   const status = $("#extractStatus");
   const who = settings.anthropicKey ? "Claude" : "Gemini";
   setStatus(status, `Asking ${who}…`);
@@ -1004,6 +1052,13 @@ function handleShare() {
   const body = [text || title, url && !text.includes(url) ? url : ""].filter(Boolean).join("\n");
   openExtract(body, { type: "share", label: "shared", ...(safeUrl(url) ? { url } : {}) });
 }
+
+// ---------- hub (devices, activity, connections) ----------
+const hub = createHub({
+  $, $$, esc, ic, gh, toast, b64encode, b64decode, friendlyDateTime, plural, sleep, todayStr,
+  settings: () => settings, meta: () => meta, configured: () => configured(), repoPath: () => repoPath(),
+  liveTasks: () => live(), setView, openSettings, openExtract, addTask, rerenderHead: () => renderHead(),
+});
 
 // ---------- boot ----------
 if (matchMedia("(max-width: 600px)").matches) $("#quickInput").placeholder = "Add a task…";
