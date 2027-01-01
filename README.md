@@ -134,6 +134,42 @@ How it stays safe:
   minutes and runs once.
 - SSH keys stay on the device that uses them.
 
+## Android app
+
+`android/` holds a small Android app that shows the same hub, bundled inside
+the app so it opens offline, and adds what only a phone app can do:
+
+- **This phone as a device.** Devices shows "This phone" with buttons that run
+  commands in Termux. Edit the buttons under **Edit actions**. To reach a
+  server, add an action such as `ssh myserver uptime`; it uses the SSH keys
+  already in Termux. One-time setup: install Termux, press **Allow** in the
+  app, and run the command shown under "One-time setting in Termux".
+- **Sign in to Claude, ChatGPT or Gemini** from Connections. Each opens in a
+  browser screen inside the app; you sign in yourself and the session stays on
+  the phone. Open a chat and press **Pull tasks from this chat**. "Recent
+  chats" lists your chats without opening the site, through the site's own
+  private pages, so it can break when the site changes. Google usually
+  refuses sign-in inside apps, so for Gemini use Share from the Gemini app.
+- **Gemini with the phone's Google account**, after the one-time registration
+  described under Settings → AI (the app shows the package name and
+  fingerprint Google asks for).
+- **Share to TaskHub** from any app, dictation with the phone's recognizer,
+  and an optional 8:00 notification listing what is due.
+
+Build it with the Android SDK and Java 17 or newer:
+
+```
+cd android
+./gradlew assembleDebug
+```
+
+The app file is `android/app/build/outputs/apk/debug/app-debug.apk`. Copy it
+to the phone and open it (Android asks you to allow installing from that
+source), or with the phone plugged in: `adb install -r <that file>`.
+
+Not in this version: reading other apps' notifications, a home-screen widget,
+syncing while the app is closed, and built-in SSH without Termux.
+
 ## Privacy notes
 
 - The token, API keys and pairing code live only in each browser's local storage. Revoke a

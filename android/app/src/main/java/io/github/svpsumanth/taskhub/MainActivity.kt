@@ -110,8 +110,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                onResult = { r -> callback.onReceiveValue(FileChooserParams.parseResult(r.resultCode, r.data)) }
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
+                onResult = { r -> callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)) }
                 try {
                     launcher.launch(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"))
                 } catch (e: ActivityNotFoundException) {
@@ -360,7 +360,12 @@ class MainActivity : ComponentActivity() {
 
     /** The fingerprint Google asks for when registering an Android app. */
     private fun signingSha1(): String = try {
-        val signers = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
+        @Suppress("DEPRECATION")
+        val signers = if (Build.VERSION.SDK_INT >= 28) {
+            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
+        } else {
+            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+        }
         MessageDigest.getInstance("SHA-1").digest(signers!![0].toByteArray()).joinToString(":") { "%02X".format(it) }
     } catch (e: Exception) { "" }
 
