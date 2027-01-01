@@ -3,121 +3,274 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#1f6feb" />
+  <meta name="theme-color" content="#f5f5f8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f0f12" media="(prefers-color-scheme: dark)" />
+  <meta name="color-scheme" content="light dark" />
   <title>TaskHub</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <script>try{var t=localStorage.getItem("taskhub.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <h1>TaskHub</h1>
-    <button id="syncBtn" class="sync" title="Sync now"><span id="syncDot" class="dot"></span><span id="syncText">offline</span></button>
-    <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-  </header>
+  <!-- Icon sprite (24x24, stroked) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></symbol>
+      <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4M22 5h-4"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4M12 2v13"/></symbol>
+      <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+      <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+      <symbol id="i-github" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="i-logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#logoGrad)" stroke="none"/><path d="m9.5 16.5 4.4 4.4 8.6-9.4" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b7bf2"/><stop offset="1" stop-color="#4a4ac8"/></linearGradient>
+    </defs>
+  </svg>
 
-  <nav class="tabs" id="tabs">
-    <button data-view="review">Review <span class="badge" id="reviewCount"></span></button>
-    <button data-view="today">Today <span class="badge" id="todayCount"></span></button>
-    <button data-view="upcoming">Upcoming</button>
-    <button data-view="anytime">Anytime</button>
-    <button data-view="done">Done</button>
-  </nav>
+  <div class="app">
+    <aside class="side">
+      <div class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><span>TaskHub</span></div>
+      <nav class="nav" id="tabs" aria-label="Views">
+        <button data-view="review"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span class="lbl">Review</span><span class="count hot" id="reviewCount"></span></button>
+        <button data-view="today"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><span class="lbl">Today</span><span class="count" id="todayCount"></span></button>
+        <button data-view="upcoming"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="lbl">Upcoming</span><span class="count" id="upcomingCount"></span></button>
+        <button data-view="anytime"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span class="lbl">Anytime</span><span class="count" id="anytimeCount"></span></button>
+        <button data-view="done"><svg class="ic" aria-hidden="true"><use href="#i-check-circle"/></svg><span class="lbl">Done</span></button>
+      </nav>
+      <div class="side-foot">
+        <button class="side-row js-sync" title="Sync now"><span class="dot"></span><span class="sync-text">Not connected</span></button>
+        <button class="side-row js-settings"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg><span>Settings</span></button>
+      </div>
+    </aside>
 
-  <main>
-    <form id="quickAdd" class="quick-add" autocomplete="off">
-      <input id="quickInput" placeholder='Add a task… e.g. "email prof about extension fri !1 #school"' />
-      <button type="submit">Add</button>
-      <button type="button" id="extractBtn" class="secondary" title="Paste an email or conversation and pull tasks out of it">✨ Extract</button>
-    </form>
-    <p class="hint" id="parseHint"></p>
-    <ul id="list" class="list"></ul>
-    <p id="empty" class="empty" hidden></p>
-  </main>
+    <main class="main">
+      <div class="main-inner">
+        <header class="view-head">
+          <div class="view-titles">
+            <h1 id="viewTitle">Today</h1>
+            <p id="viewSub"></p>
+          </div>
+          <div class="head-actions">
+            <button class="icon-btn js-sync" aria-label="Sync now" title="Sync now"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg><span class="dot"></span></button>
+            <button class="icon-btn js-settings" aria-label="Settings" title="Settings"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg></button>
+          </div>
+        </header>
+
+        <div id="banner" class="banner" hidden>
+          <svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>
+          <span>These tasks are saved on this device only.</span>
+          <button class="btn sm js-settings" type="button">Connect GitHub</button>
+        </div>
+
+        <form id="quickAdd" class="composer" autocomplete="off">
+          <svg class="ic plus" aria-hidden="true"><use href="#i-plus"/></svg>
+          <input id="quickInput" aria-label="Add a task" enterkeyhint="done" placeholder="Add a task…  e.g. email prof about extension fri !1 #school" />
+          <button type="button" id="extractBtn" class="btn ghost sm" title="Paste an email or conversation and pull the tasks out of it"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span class="lbl">Extract</span></button>
+          <button type="submit" class="send" aria-label="Add task"><svg class="ic" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+        </form>
+        <div class="hint" id="parseHint" aria-live="polite"></div>
+
+        <div id="list"></div>
+        <div id="empty" class="empty" hidden></div>
+      </div>
+    </main>
+  </div>
 
   <!-- Edit task -->
-  <dialog id="editDlg">
+  <dialog id="editDlg" aria-labelledby="editTitle">
     <form method="dialog" id="editForm">
-      <h2>Edit task</h2>
-      <label>Title <input name="title" required /></label>
-      <label>Notes <textarea name="notes" rows="4"></textarea></label>
-      <div class="row">
-        <label>Due <input name="due" type="date" /></label>
-        <label>Priority
-          <select name="priority">
-            <option value="1">P1 – urgent</option>
-            <option value="2">P2 – high</option>
-            <option value="3">P3 – normal</option>
-            <option value="4">P4 – low</option>
-          </select>
-        </label>
+      <header class="dlg-head">
+        <h2 id="editTitle">Edit task</h2>
+        <button type="button" class="icon-btn" data-close="cancel" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <input name="title" class="title-input" placeholder="What needs doing?" aria-label="Title" required />
+        <textarea name="notes" class="input notes-input" rows="3" placeholder="Notes" aria-label="Notes"></textarea>
+        <div class="field">
+          <span>Due</span>
+          <div class="due-row">
+            <input name="due" type="date" class="input" aria-label="Due date" />
+            <div class="quick-due">
+              <button type="button" class="pill" data-due="0">Today</button>
+              <button type="button" class="pill" data-due="1">Tomorrow</button>
+              <button type="button" class="pill" data-due="7">Next week</button>
+              <button type="button" class="pill" data-due="clear">No date</button>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <span>Priority</span>
+          <div class="seg" role="radiogroup" aria-label="Priority">
+            <label class="p1"><input type="radio" name="priority" value="1" /><span><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg>Urgent</span></label>
+            <label class="p2"><input type="radio" name="priority" value="2" /><span><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg>High</span></label>
+            <label class="p3"><input type="radio" name="priority" value="3" /><span><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg>Normal</span></label>
+            <label class="p4"><input type="radio" name="priority" value="4" /><span><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg>Low</span></label>
+          </div>
+        </div>
+        <label class="field"><span>Tags</span><input name="tags" class="input" placeholder="school, errands" /></label>
+        <p class="source" id="editSource"></p>
       </div>
-      <label>Tags (comma separated) <input name="tags" /></label>
-      <p class="source" id="editSource"></p>
-      <div class="actions">
-        <button value="delete" class="danger" formnovalidate>Delete</button>
+      <footer class="dlg-foot">
+        <button type="button" class="btn ghost danger" data-close="delete"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
         <span class="spacer"></span>
-        <button value="cancel" formnovalidate class="secondary">Cancel</button>
-        <button value="save">Save</button>
-      </div>
+        <button type="button" class="btn" data-close="cancel">Cancel</button>
+        <button value="save" class="btn primary">Save</button>
+      </footer>
     </form>
   </dialog>
 
   <!-- Extract tasks from text -->
-  <dialog id="extractDlg">
+  <dialog id="extractDlg" aria-labelledby="extractTitle">
     <form method="dialog" id="extractForm">
-      <h2>Extract tasks</h2>
-      <p class="muted">Paste an email, chat, or meeting notes. Claude will suggest tasks you can accept.</p>
-      <textarea id="extractText" rows="8" placeholder="Paste text here…"></textarea>
-      <div id="extractResults"></div>
-      <p id="extractStatus" class="muted"></p>
-      <div class="actions">
-        <button type="button" id="addRawBtn" class="secondary">Add as one task</button>
-        <span class="spacer"></span>
-        <button value="cancel" formnovalidate class="secondary">Close</button>
-        <button type="button" id="runExtractBtn">✨ Extract</button>
-        <button type="button" id="acceptExtractBtn" hidden>Add selected</button>
+      <header class="dlg-head">
+        <h2 id="extractTitle">Extract tasks</h2>
+        <button type="button" class="icon-btn" data-close="cancel" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="muted">Paste an email, a chat or meeting notes. AI picks out the things you need to do, and you choose which to keep.</p>
+        <textarea id="extractText" class="input" rows="7" placeholder="Paste text here…" aria-label="Text to extract tasks from"></textarea>
+        <div id="extractResults" class="picks"></div>
+        <p id="extractStatus" class="status" role="status"></p>
       </div>
+      <footer class="dlg-foot">
+        <button type="button" id="addRawBtn" class="btn ghost">Add as one task</button>
+        <span class="spacer"></span>
+        <button type="button" id="runExtractBtn" class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg>Extract</button>
+        <button type="button" id="acceptExtractBtn" class="btn primary" hidden>Add selected</button>
+      </footer>
     </form>
   </dialog>
 
   <!-- Settings -->
-  <dialog id="settingsDlg">
-    <form method="dialog" id="settingsForm">
-      <h2>Connect your GitHub</h2>
-      <p class="muted">TaskHub keeps your tasks in a <b>private</b> repo in your own GitHub account, which it creates for you. No other server is involved. These settings stay on this device.</p>
-      <ol class="steps">
-        <li><a id="tokenLink" href="https://github.com/settings/tokens/new?scopes=repo&amp;description=TaskHub" target="_blank" rel="noopener">Create a GitHub token</a>. The permissions are already filled in. Choose an expiration, then click <b>Generate token</b>.</li>
-        <li>Copy the token and paste it here:</li>
-      </ol>
-      <label>GitHub token
-        <input name="token" type="password" placeholder="ghp_… or github_pat_…" autocomplete="off" />
-      </label>
-      <details>
-        <summary class="muted">Advanced</summary>
-        <label>Account (leave blank to use the token's account) <input name="owner" placeholder="auto" /></label>
-        <label>Data repo name <input name="repo" placeholder="taskhub-data" /></label>
-        <div class="row">
-          <label>Branch <input name="branch" placeholder="default branch" /></label>
-          <label>File path <input name="path" placeholder="tasks.json" /></label>
-        </div>
-        <p class="muted">Prefer a narrower token? Create the private repo yourself, then use a fine-grained token with <i>Contents: Read and write</i> on that repo only.</p>
-      </details>
-      <label>Anthropic API key (optional, enables ✨ Extract)
-        <input name="anthropicKey" type="password" placeholder="sk-ant-…" autocomplete="off" />
-      </label>
-      <p id="setupStatus" class="muted" role="status"></p>
-      <div class="actions">
-        <button type="button" id="exportBtn" class="secondary">Export JSON</button>
-        <span class="spacer"></span>
-        <button value="cancel" formnovalidate class="secondary">Cancel</button>
-        <button type="button" id="connectBtn">Connect</button>
+  <dialog id="settingsDlg" aria-labelledby="settingsTitle">
+    <div class="dlg">
+      <header class="dlg-head">
+        <h2 id="settingsTitle">Settings</h2>
+        <button type="button" class="icon-btn" data-close="cancel" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="dlg-body">
+
+        <section class="set-sec first">
+          <h3>GitHub sync</h3>
+
+          <!-- connected -->
+          <div id="connInfo" hidden>
+            <div class="conn">
+              <div class="tile"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></div>
+              <div class="conn-text">
+                <a id="connRepoLink" class="conn-repo" target="_blank" rel="noopener"><span id="connRepo"></span><svg class="ic xs" aria-hidden="true"><use href="#i-external"/></svg></a>
+                <span id="connMeta" class="muted"></span>
+              </div>
+            </div>
+            <p class="muted">Every change is a commit in that repo, so its history is a full backup of your list.</p>
+            <div class="btn-row">
+              <button type="button" class="btn sm" id="copyTokenBtn" title="Copy this device's token so you can paste it on another device"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Copy token</button>
+              <button type="button" class="btn sm" id="changeTokenBtn">Change token</button>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm ghost danger" id="disconnectBtn">Disconnect</button>
+            </div>
+          </div>
+
+          <!-- not connected -->
+          <form id="connectForm" autocomplete="off">
+            <p class="muted">TaskHub keeps your tasks in a <b>private</b> repo in your own GitHub account. If you already have one from another device, it's found and reused, and nothing in it is changed. Otherwise it's created for you.</p>
+            <ol class="steps">
+              <li>
+                <b>Get a token.</b>
+                <div class="btn-row">
+                  <a class="btn sm" id="tokenLink" href="https://github.com/settings/tokens/new?scopes=repo&amp;description=TaskHub" target="_blank" rel="noopener">Create a new token<svg class="ic xs" aria-hidden="true"><use href="#i-external"/></svg></a>
+                  <button type="button" class="btn sm ghost" id="haveTokenBtn" aria-expanded="false" aria-controls="haveTokenHelp">I already have one</button>
+                </div>
+                <div id="haveTokenHelp" class="help" hidden>
+                  <p>If you saved it, paste it below. The same token works on all your devices.</p>
+                  <p>If you didn't: GitHub shows a token only at the moment it's made, so nobody can fetch it back. Either copy it from a device that's already connected (<b>Settings → Copy token</b>), or open <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">your GitHub tokens</a>, click the TaskHub token and choose <b>Regenerate token</b>. Regenerating replaces the old one, so update your other devices afterwards.</p>
+                </div>
+              </li>
+              <li>
+                <b>Paste it here.</b>
+                <input name="token" type="password" class="input" placeholder="ghp_… or github_pat_…" autocomplete="off" aria-label="GitHub token" />
+              </li>
+            </ol>
+            <details class="adv">
+              <summary>Advanced</summary>
+              <label class="field"><span>Account (blank uses the token's account)</span><input name="owner" class="input" placeholder="auto" /></label>
+              <label class="field"><span>Data repo name</span><input name="repo" class="input" placeholder="taskhub-data" /></label>
+              <div class="row">
+                <label class="field"><span>Branch</span><input name="branch" class="input" placeholder="default branch" /></label>
+                <label class="field"><span>File path</span><input name="path" class="input" placeholder="tasks.json" /></label>
+              </div>
+              <p class="muted">Prefer a narrower token? Create the private repo yourself, then use a fine-grained token with <i>Contents: Read and write</i> on that repo only.</p>
+            </details>
+            <p id="setupStatus" class="status" role="status"></p>
+            <div class="btn-row">
+              <button type="submit" class="btn primary" id="connectBtn"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Connect</button>
+              <button type="button" class="btn ghost" id="cancelChangeBtn" hidden>Back</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="set-sec">
+          <h3>Email and meetings</h3>
+          <p class="muted">TaskHub can't open your inbox itself. Your Claude app does it: on a schedule it reads Gmail and your meetings through its connectors, and drops anything you need to act on into <b>Review</b>. Nothing joins your list until you accept it.</p>
+          <p id="ingestStatus" class="status"></p>
+          <div id="ingestHelp" class="help" hidden>
+            <p>To turn it on, open the Claude desktop app with Gmail connected and send it this:</p>
+            <div class="copy-line"><code id="ingestPrompt"></code><button type="button" class="btn sm" id="copyIngestBtn"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button></div>
+          </div>
+        </section>
+
+        <section class="set-sec">
+          <h3>AI Extract</h3>
+          <p class="muted">Optional. Powers the Extract button, which pulls tasks out of pasted or shared text. Keys stay in this browser. If both are filled in, Claude is used.</p>
+          <label class="field">
+            <span>Google Gemini key <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get one free</a></span>
+            <input id="geminiKey" type="password" class="input" placeholder="AIza…" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Anthropic (Claude) key <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Paid, pay as you go</a></span>
+            <input id="anthropicKey" type="password" class="input" placeholder="sk-ant-…" autocomplete="off" />
+          </label>
+        </section>
+
+        <section class="set-sec">
+          <h3>Appearance</h3>
+          <div class="seg" role="radiogroup" aria-label="Theme" id="themeSeg">
+            <label><input type="radio" name="theme" value="auto" /><span>Match device</span></label>
+            <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
+            <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
+          </div>
+        </section>
+
+        <section class="set-sec">
+          <h3>Your data</h3>
+          <div class="btn-row">
+            <button type="button" id="exportBtn" class="btn sm"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Export as JSON</button>
+          </div>
+        </section>
       </div>
-    </form>
+    </div>
   </dialog>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <script type="module" src="app.js"></script>
 </body>

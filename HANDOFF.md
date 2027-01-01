@@ -126,3 +126,37 @@ Claude API (needs a key).
    proxy, e.g. a Cloudflare Worker, because GitHub's OAuth token exchange
    doesn't support CORS), push notifications, recurring tasks, and archiving
    done tasks when `tasks.json` grows large.
+
+## Session 2 (2026-12-31, local Claude Code on the user's laptop)
+
+- `gh` installed and logged in as `svpsumanth`. App repo pushed, Pages live at
+  `https://svpsumanth.github.io/taskhub/`. The user connected, so
+  `svpsumanth/taskhub-data` (private) exists.
+- **Rewrite** (`index.html`, `style.css`, `app.js`): sidebar on desktop, bottom
+  tab bar on phones, SVG icon sprite (no emoji), light/dark/auto theme, new
+  dialogs, welcome screen instead of an auto-opened settings dialog.
+- **Data safety**: unknown task fields and unknown top-level keys in
+  `tasks.json` are preserved; an unreadable or non-TaskHub `tasks.json` is
+  never overwritten (connect and sync both stop with an error); a newer
+  `version` stops older clients; repeated write conflicts now end in an error
+  instead of a false "synced"; a 422 on repo creation re-checks for the repo
+  instead of failing; Esc in the edit dialog can no longer repeat the last
+  Save/Delete; Enter in the title no longer triggers Delete.
+- **Tokens**: "I already have one" help on the connect form, Copy token and
+  Change token on a connected device, Disconnect (warns about unsynced edits).
+- **Extract**: Google Gemini (`gemini-flash-latest`, free-tier key) added next
+  to Claude. Claude is used when both keys are present. Neither has been run
+  against the real API yet. The user's berkeley.edu Google account is blocked
+  from ai.google.dev, so a personal Google account is needed for a Gemini key.
+- **Ingest**: `INGEST.md` rewritten with hard rules (append-only, no
+  force-push, read-only on mail) and a retry for rejected pushes. The app
+  reads `ingest-state.json` and shows "last checked" in Review and Settings.
+- Tested in the in-app browser against an in-page fake GitHub API: connect to
+  an existing repo (merge, extras preserved), forced write conflicts, damaged
+  `tasks.json` refused, new repo created and seeded, bad token.
+
+### Direction the user asked for
+TaskHub should grow into a personal hub: an AI assistant on top, tasks as one
+module, and **device control** as another (a runner in Termux and on the
+laptop that watches the data repo, runs allow-listed actions locally or over
+SSH, and writes results back). Not designed or built yet.
