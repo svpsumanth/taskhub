@@ -254,7 +254,69 @@ Tested against a stand-in for Google only (setup steps, bad ID, sign-in,
 request headers, retry after a 401, Extract, sign-out). Not tested against
 real Google: that needs the user's own client ID.
 
+## Session 2: Android app (started 2026-12-31, NOT built yet)
+
+The user gave full autonomy to build a complete Android app and approved
+installing the Android SDK into `~/Android/Sdk` and accepting its licence.
+The session stopped (laptop shut down) before any app code was written.
+
+### State at shutdown
+- Web app: everything through "Sign in with Google" is committed, pushed and
+  live. `main` is clean. No Android files exist in the repo yet.
+- SDK: command-line tools are installed at
+  `~/Android/Sdk/cmdline-tools/latest`. Folders present at shutdown:
+  `Permissions Size User Group Date Modified Name drwxr-xr-x     - svps svps  31 Dec 20:34  build drwxr-xr-x     - svps svps  31 Dec 20:31  build-tools drwxr-xr-x     - svps svps  31 Dec 20:27  cmdline-tools drwxr-xr-x     - svps svps  31 Dec 20:34  emulator drwxr-xr-x     - svps svps  31 Dec 20:29  licenses drwxr-xr-x     - svps svps  31 Dec 20:29  platform-tools drwxr-xr-x     - svps svps  31 Dec 20:29  platforms`. The install of platform-tools, platforms/android-36,
+  build-tools/36.0.0, emulator and system-images/android-36/google_apis/x86_64
+  was running and may be incomplete; re-run it (it skips what is done):
+  `cd ~/Android/Sdk/cmdline-tools/latest/bin && for p in platform-tools platforms/android-36 build-tools/36.0.0 emulator system-images/android-36/google_apis/x86_64; do yes | ./android --no-metrics --sdk=$HOME/Android/Sdk sdk install "$p"; done`
+  (`sdkmanager` is deprecated; the new tool is `android sdk ...`. Pass
+  `--no-metrics`.)
+- Gradle was being downloaded to a temporary folder and is lost; download
+  gradle-9.9.4-bin.zip again, check its sha256, and run `gradle wrapper`.
+- Versions looked up that day: Android Gradle Plugin 9.5.3, Gradle 9.9.4,
+  androidx.webkit 1.18.0, activity 1.13.1, work-runtime 2.12.0, core-ktx
+  1.20.0, play-services-auth 22.0.0. Java 21 is installed; /dev/kvm is usable.
+
+### Design decided for the app (in `android/`, package `io.github.svpsumanth.taskhub`)
+- **Shell**: one Kotlin activity with a WebView showing the existing web app,
+  bundled into the APK (a Gradle task copies index.html, *.js, style.css,
+  manifest and icons from the repo root; served by WebViewAssetLoader at
+  `https://appassets.androidplatform.net/assets/web/index.html`). minSdk 26,
+  targetSdk 36, no Compose. allowBackup off (the GitHub token is in WebView
+  storage).
+- **Bridge**: `WebViewCompat.addWebMessageListener("TaskHubNative")` limited to
+  that origin; JSON messages `{id, method, args}` and replies/events. New web
+  module `native.js` (`isNative()`, `call()`, `on()`), read lazily so it can be
+  faked in browser tests.
+- **This phone as a device**: actions stored natively (same shape as runner
+  actions: id, label, run, safe, timeout, params), edited in a dialog on the
+  Devices screen, run through Termux's `com.termux.RUN_COMMAND` intent
+  (needs the `com.termux.permission.RUN_COMMAND` permission and
+  `allow-external-apps=true` in `~/.termux/termux.properties`). Parameters are
+  checked against their pattern and passed as `$P_NAME`. `hub.js` merges this
+  local device into the device list and `runAction`, so the assistant and its
+  approval card work unchanged. SSH goes through Termux; no built-in SSH.
+- **Sign-in connectors**: `ConnectorActivity` is an in-app browser for
+  claude.ai, chatgpt.com and gemini.google.com. The user signs in themself;
+  a "Pull tasks from this chat" button sends the visible page text to Extract.
+  Best-effort "Recent chats" list for Claude and ChatGPT through the sites'
+  own private endpoints, marked experimental. Do not change the user agent to
+  get round Google's block on sign-in inside apps; Gemini falls back to Share.
+- **Gemini with the phone's Google account**: native
+  `Identity.getAuthorizationClient().authorize()` returns the token; needs an
+  Android OAuth client (package name + SHA-1) in the user's Cloud project and
+  the project number. `google.js` uses it when running in the app.
+- **Also**: share target (text shared to the app opens Extract), dictation via
+  `RecognizerIntent`, file picker for chat exports, save-file for Export,
+  clipboard, back button closes dialogs, a daily 8:00 notification of due
+  tasks (WorkManager), bars coloured to match the theme.
+- **Not in the first version**: notification listener, widget, background
+  sync, acting as a remote device for the laptop.
+- **Testing plan**: emulator (android-36 google_apis). Termux debug APK from
+  its GitHub releases can be installed there to test real runs. Ask the user
+  before publishing an APK as a GitHub release.
+
 ### Next
-1. Try the assistant and Extract with a real Gemini or Claude key.
-2. Run the runner on the phone (Termux) and add real SSH actions.
-3. Android app, starting with a sign-in connector prototype.
+1. Build the Android app as designed above.
+2. Try "Sign in with Google" with a real client ID (untested against Google).
+3. Run the runner on a real phone or laptop as a device.
