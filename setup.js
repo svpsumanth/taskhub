@@ -109,7 +109,8 @@ export function createSetup(app) {
   const computers = {
     id: "computers", name: "Computers and servers", icon: "server",
     title: "Add a laptop or a server",
-    lead: "Run one command on each machine. It then shows up in Devices with its own buttons.",
+    lead: isNative() ? "This phone can set up a server for you. A laptop needs one command pasted into it. Each then shows up in Devices with its own buttons."
+      : "Paste one command on each machine. It then shows up in Devices with its own buttons.",
     html: () => {
       if (!app.configured()) return `<p class="muted">This needs your storage connected first, because that is how a computer reaches the hub. Go back to Storage, or skip this for now.</p>`;
       const found = hub.computers();

@@ -3,6 +3,7 @@
 // reads and writes through the GitHub Contents API.
 
 import { createSetup } from "./setup.js";
+import { createJobs } from "./jobs.js";
 import { createHub } from "./hub.js";
 import { createAssistant } from "./assistant.js";
 import { createChatImport } from "./chatimport.js";
@@ -1341,6 +1342,14 @@ function takeShare({ title = "", text = "", url = "" }) {
 }
 
 // ---------- hub (devices, activity, connections) ----------
+// Sends a message to the assistant and shows its screen.
+function askAssistant(text) {
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  setView("assistant");
+  assistant.ask(text);
+}
+const jobs = createJobs({ $, esc, ic, hasAI: () => hasAI(), askAssistant });
+
 const hub = createHub({
   $, $$, esc, ic, gh, toast, b64encode, b64decode, friendlyDateTime, plural, sleep, todayStr,
   settings: () => settings, meta: () => meta, configured: () => configured(), repoPath: () => repoPath(),
@@ -1348,13 +1357,15 @@ const hub = createHub({
   importChats: (label) => chatImport.open(label),
   remoteChats: (label, items, fetchOne) => chatImport.openRemote(label, items, fetchOne),
   allTasks: () => tasks, saveSettings: () => saveSettings(), saveMeta: () => saveMeta(), google,
+  jobs, hasAI: () => hasAI(), askAssistant,
   openSetup: (page) => setup.open(page), setupCard: () => setup.cardHTML(), hideSetupCard: () => setup.hideCard(),
   hubChanged: () => { setup.refresh(); if ($("#settingsDlg").open) renderPairBox(); },
 });
 
 const assistant = createAssistant({
   esc, ic, todayStr, SDK_URL, CLAUDE_MODEL, GEMINI_MODEL,
-  settings: () => settings, liveTasks: () => live(), addTask, updateTask, openSettings, google,
+  settings: () => settings, liveTasks: () => live(), addTask, updateTask, openSettings, google, jobs,
+  parseQuick, friendlyDate, saveKey, toast, rerenderHead: () => renderHead(),
 }, hub);
 
 const chatImport = createChatImport({ $, esc, ic, toast, openExtract });

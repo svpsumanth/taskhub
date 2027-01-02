@@ -64,6 +64,8 @@ A personal to-do system that:
 | `data-template/README.md`, `INGEST.md`, `scripts/add_suggestions.py` | Copied into each user's data repo on first connect |
 | `README.md` | User-facing setup instructions |
 | `setup.js` | Guided setup pages (session 3) |
+| `jobs.js` | The window that shows steps running in Termux (session 4) |
+| `runner/install.sh` | One installer for any machine: detects the system, installs what is missing, signs in to GitHub, starts the runner (session 4) |
 | `HANDOFF.md` | This file |
 
 ### Data format (`tasks.json`)
@@ -398,3 +400,58 @@ visible name should change; keep the package id and repo names.
    (untested against Google).
 3. Run the runner on a real laptop or server as a device.
 4. Later: notification listener, widget, background sync, built-in SSH.
+
+## Session 4 (2027-01-01, later): phone feedback, jobs, assistant rebuilt
+
+The user tried 0.3.0 on their phone and reported problems. What changed (0.4.0,
+versionCode 4, same debug key):
+
+- **Sign-in screen (`ConnectorActivity`)**: it always showed "Pull tasks from
+  this chat", even on a login page, and pressing it closed the login. Now it
+  has two modes. Not signed in: title "Sign in to X", Cancel, a hint, no pull
+  button, and it closes by itself when the site's session cookie appears
+  (checked on page events and every 2 s). Signed in: the pull button shows
+  only while the address is one chat (`Service.isChat`), a hint otherwise.
+- **Assistant (`assistant.js`)**: it showed nothing without a key. Now: a
+  no-key panel with "Get a free key" and a paste box; a Today list with tick
+  boxes; a basic mode that handles add / today / this week / done without any
+  AI; a model picker (Gemini list from `google.models()`, Flash first; Claude
+  Opus 5.6, Sonnet 5.6, Haiku 5.5 when a Claude key is saved); chats saved in
+  `localStorage["taskhub.chats"]` (last 20, model memory dropped above
+  300k chars), chosen model in `taskhub.model`. The user had assumed that
+  signing in to Claude/ChatGPT powers the assistant; the UI now says it
+  doesn't. Do not build an assistant on those sites' private chat endpoints.
+- **Jobs**: `phone.job` (native `Jobs.kt`) runs a list of page-supplied
+  commands in Termux after a native "Allow TaskHub to do this?" dialog (plain
+  step titles, "Show commands", risky commands shown up front, hidden values
+  as `{{NAME}}` restricted to `[A-Za-z0-9_-]`). Steps run in order and stop at
+  the first failure; `interactive` steps open a Termux terminal on screen.
+  `jobs.js` draws the progress window, with "Ask the assistant" and "Try
+  again" on failure. This replaces the earlier rule that the page can never
+  send a command: that still holds for computers (runner allow-list), not for
+  the phone's own Termux, where the native dialog is the gate.
+- **Server setup from the phone** (`hub.js` `setUpServer`): address + user →
+  a three-step job (SSH ready, `ssh-copy-id`, run the installer over `ssh -t`).
+- **`runner/install.sh`**: replaces the per-system command lists and the
+  "no sudo" failure. Detects the system, installs only what is missing, uses
+  sudo/doas only when present and needed, `gh auth login --web`, downloads and
+  sets up the runner, `install-service`, `loginctl enable-linger`.
+- **Assistant tool `run_on_phone`** proposes a job; always needs Allow.
+
+Tested: browser with stand-in GitHub, phone bridge and Gemini (basic mode,
+key save, picker, history, job window for success / failure / decline, SSH
+form validation and the exact commands sent, no code leak); emulator with
+real Termux (Allow dialog, Show commands, hidden value, failing step stops,
+decline, a typed step opening Termux and returning to the app, sign-in screen
+without the pull button, upgrade from 0.3.0 keeps data); `install.sh`
+dry-runs on this Arch laptop and against pretend Debian with and without
+sudo, and an unknown system.
+
+Not tested: a real sign-in (auto-close, pull button on a chat), real Gemini
+or Claude replies and the real model list, the SSH flow against a real
+server (`pkg install openssh`, `ssh-copy-id`, `gh` device login over SSH),
+`install.sh` for real on any machine, and its Termux branch (the pretend
+environment had no grep, so it fell through).
+
+The user said there are "many" more problems; ask for the rest before adding
+features. Name still undecided.

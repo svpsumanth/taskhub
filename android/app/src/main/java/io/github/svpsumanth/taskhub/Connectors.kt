@@ -16,12 +16,15 @@ import java.util.UUID
 
 /** The AI sites the user can sign in to inside the app. */
 object Connectors {
-    class Service(val id: String, val label: String, val start: String, val origin: String, val cookie: String, val cookieDomain: String)
+    class Service(val id: String, val label: String, val start: String, val origin: String, val cookie: String, val cookieDomain: String, private val chat: Regex) {
+        /** True while the address is one conversation, not the home page or a sign-in page. */
+        fun isChat(url: String) = url.startsWith(origin) && chat.containsMatchIn(url.removePrefix(origin))
+    }
 
     val all = listOf(
-        Service("claude", "Claude", "https://claude.ai/", "https://claude.ai", "sessionKey", "claude.ai"),
-        Service("chatgpt", "ChatGPT", "https://chatgpt.com/", "https://chatgpt.com", "__Secure-next-auth.session-token", "chatgpt.com"),
-        Service("gemini", "Gemini", "https://gemini.google.com/app", "https://gemini.google.com", "__Secure-1PSID", "google.com"),
+        Service("claude", "Claude", "https://claude.ai/", "https://claude.ai", "sessionKey", "claude.ai", Regex("^/chat/[A-Za-z0-9-]{8,}")),
+        Service("chatgpt", "ChatGPT", "https://chatgpt.com/", "https://chatgpt.com", "__Secure-next-auth.session-token", "chatgpt.com", Regex("^/(c|g/[^/]+/c)/[A-Za-z0-9-]{8,}")),
+        Service("gemini", "Gemini", "https://gemini.google.com/app", "https://gemini.google.com", "__Secure-1PSID", "google.com", Regex("^/app/[A-Za-z0-9]{8,}")),
     )
 
     fun find(id: String) = all.firstOrNull { it.id == id }

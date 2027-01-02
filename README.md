@@ -73,16 +73,31 @@ that, create a private repo yourself and use a fine-grained token limited to
 
 ## Assistant
 
-The **Assistant** screen is a chat that can read and change your tasks and
-press the buttons on your devices. It runs on Gemini once you sign in with
-Google under Settings → AI. A pasted Gemini key or Claude key also works
-("Use a key instead"; with Claude Opus 5.6 Anthropic keeps request data for 30
-days). A Claude key, if present, is used first.
+The **Assistant** screen shows what is due today and a chat that can read and
+change your tasks and press the buttons on your devices.
 
+- **With no key** it still handles plain requests typed into it: `add call the
+  bank tomorrow`, `today`, `this week`, `done call the bank`.
+- **With a free Gemini key** (the screen has a "Get a free key" button and a
+  box to paste it into) or after Sign in with Google, it understands anything.
+  A Claude key under Settings also works (with Claude Opus 5.6 Anthropic keeps
+  request data for 30 days).
+- **Pick the model** under the message box. The list comes from your own
+  Google account, plus the Claude models if you saved a Claude key. Changing
+  the model starts a new chat.
+- **Earlier chats** are kept on the device (the last 20) and can be reopened or
+  deleted. They are not synced.
 - It can list, add, change and complete tasks. It cannot delete them.
-- It can only run actions a device already lists. Anything a device has not
-  marked `safe = true` shows a **Run / Don't run** card first.
-- The chat is not saved; it is gone when you reload or press New chat.
+- On a computer it can only run actions that computer already lists. Anything
+  not marked `safe = true` shows a **Run / Don't run** card first.
+- In the Android app it can also *propose* commands for the phone's Termux, for
+  example to fix a failed install on a server over SSH. Android shows an
+  **Allow TaskHub to do this?** dialog with the steps in plain words (and the
+  exact commands one press away); nothing runs without Allow.
+
+Signing in to Claude or ChatGPT under Connections does not power the
+assistant. It only lets the app read your chats there to find tasks; those
+sites don't let another app think with your account.
 
 ## Sign in with Google
 
@@ -116,15 +131,23 @@ tasks out. The file is read in your browser and not uploaded.
 The **Devices** screen shows buttons for actions you have allowed on each of
 your machines. Pressing one runs it there and shows the output in the app.
 
-1. On the machine (a laptop, a server, or an Android phone with Termux),
-   install Python 3.11+, git and the GitHub CLI, then run `gh auth login` and
-   `gh auth setup-git`.
-2. In the app, open **Devices → Add a computer or server**, copy the one
-   command shown there and paste it into a terminal on that machine. It
-   downloads `runner/taskhub_runner.py`, sets it up and starts it. The only
-   question it asks is a name for the machine.
+1. In the app, open **Devices → Add a computer or server**.
+   - **A server, from the Android app:** type its address and your user name
+     there and press **Set it up**. The phone shows what it is about to do and
+     asks you to allow it, then does it through Termux: it gets SSH ready,
+     signs in to the server once (you type the server's password in Termux;
+     the app never sees it), and runs the installer there. A window shows each
+     step as it happens.
+   - **A laptop or desktop:** copy the one command shown and paste it into a
+     terminal on that machine.
+2. Either way the installer (`runner/install.sh`) works out what the machine is
+   (Debian/Ubuntu, Fedora, Arch, openSUSE, Alpine, Mac with Homebrew, or
+   Termux), installs only what is missing (Python, git, GitHub's tool), uses
+   `sudo` only where it exists and is needed, signs in to GitHub with a short
+   code, then sets up and starts the helper. Add `--dry-run` to see what it
+   would do without changing anything.
 3. Edit `~/.config/taskhub-runner/actions.toml` on that machine to add your
-   own actions, for example an SSH command to one of your servers.
+   own actions.
 
 The command carries the hub's **device password** (the runner calls it the
 pairing code). The app makes it by itself the first time you add a computer,
@@ -138,7 +161,13 @@ How it stays safe:
   data repo. Nothing connects to your machines from outside.
 - A device only runs actions listed in its own `actions.toml`. The app picks
   an action by name and can fill in parameters that match the pattern you set.
-  It cannot send a command.
+  It cannot send a computer a command.
+- The one place the app runs commands it wasn't given in advance is Termux on
+  your own phone (server setup, and steps the assistant proposes). Each time,
+  Android itself shows the steps and waits for **Allow**; the dialog is drawn
+  by the app outside the page, shows the exact commands on request, and shows
+  them straight away when one deletes files, runs downloaded code or changes
+  who can sign in.
 - Every request is signed with the device password, which is stored only in
   your browser and on your devices, never in the repo. A request expires after ten
   minutes and runs once.

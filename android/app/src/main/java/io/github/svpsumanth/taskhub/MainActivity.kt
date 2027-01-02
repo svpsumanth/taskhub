@@ -233,6 +233,8 @@ class MainActivity : ComponentActivity() {
                 startActivity(launch)
                 ok(id)
             }
+            // Commands that come from the page. Jobs shows its own Allow dialog first.
+            "phone.job" -> Jobs.run(this, args, { emit("job", it) }, { ok(id, it) }, { fail(id, it) })
             "phone.run" -> PhoneActions.run(this, args.optString("id"), args.optJSONObject("params") ?: JSONObject()) { ok(id, it) }
 
             "connector.status" -> ok(id, Connectors.status())

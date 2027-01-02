@@ -61,8 +61,12 @@ object Termux {
         .put("reason", reason)
         .put("finished", Instant.now().toString())
 
-    /** Runs [script] with bash in Termux, stopping it after [timeoutSec]. */
-    fun run(ctx: Context, script: String, timeoutSec: Int, done: (JSONObject) -> Unit) {
+    /**
+     * Runs [script] with bash in Termux, stopping it after [timeoutSec].
+     * With [interactive], Termux opens a terminal on screen for it instead, so the user can
+     * type there (a server's password, for example); the answer comes when that terminal ends.
+     */
+    fun run(ctx: Context, script: String, timeoutSec: Int, interactive: Boolean = false, done: (JSONObject) -> Unit) {
         if (!installed(ctx)) return done(result("failed", null, "", "Termux isn't installed."))
         if (!permitted(ctx)) return done(result("failed", null, "", "TaskHub isn't allowed to run commands in Termux yet."))
 
@@ -75,9 +79,13 @@ object Termux {
             .setClassName(PACKAGE, "com.termux.app.RunCommandService")
             .putExtra("com.termux.RUN_COMMAND_PATH", BASH)
             // `timeout` ends the command if it runs too long (exit code 124).
-            .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", "timeout \"\$0\" bash -c \"\$1\"", timeoutSec.toString(), script))
+            .putExtra("com.termux.RUN_COMMAND_ARGUMENTS",
+                // --foreground lets the command read what the user types in the terminal.
+                if (interactive) arrayOf("-c", "timeout --foreground \"\$0\" bash -c \"\$1\"", timeoutSec.toString(), script)
+                else arrayOf("-c", "timeout \"\$0\" bash -c \"\$1\"", timeoutSec.toString(), script))
             .putExtra("com.termux.RUN_COMMAND_WORKDIR", HOME)
-            .putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            .putExtra("com.termux.RUN_COMMAND_BACKGROUND", !interactive)
+            .putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
             .putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", pending)
 
         waiting[id] = done

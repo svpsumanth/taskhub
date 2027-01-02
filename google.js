@@ -119,7 +119,21 @@ export function createGoogle(app) {
     return res;
   }
 
+  // The Gemini models this account can use, as [id, name] pairs.
+  async function models() {
+    const headers = isSignedIn()
+      ? { Authorization: `Bearer ${tokenValid() ? token.value : await requestToken()}`, "x-goog-user-project": project() }
+      : { "x-goog-api-key": app.settings().geminiKey };
+    const res = await fetch(`${GEMINI_API}?pageSize=200`, { headers });
+    if (!res.ok) throw new Error(`Google returned ${res.status}`);
+    const data = await res.json();
+    return (data.models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map((m) => [String(m.name || "").replace(/^models\//, ""), m.displayName || m.name]);
+  }
+
   return {
+    models,
     isSetUp,
     usesBuiltIn: () => !isNative() && !app.settings().googleClientId && isClientId(BUILT_IN_CLIENT_ID),
     isSignedIn, signIn, signOut, gemini,

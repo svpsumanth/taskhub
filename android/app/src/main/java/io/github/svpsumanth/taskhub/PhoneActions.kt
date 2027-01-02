@@ -96,6 +96,6 @@ object PhoneActions {
             script.append("export P_").append(name.uppercase()).append('=').append(quote(value)).append("; ")
         }
         script.append(action.getString("run"))
-        Termux.run(ctx, script.toString(), action.optInt("timeout", 60), done)
+        Termux.run(ctx, script.toString(), action.optInt("timeout", 60), done = done)
     }
 }

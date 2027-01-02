@@ -308,7 +308,8 @@ export function createHub(app) {
     if (!body) return `<div class="entry">${head}</div>`;
     return `<details class="entry" ${open ? "open" : ""}><summary>${head}${ic("chevron")}</summary>${body}
       <div class="btn-row"><button class="btn sm ghost" data-hub="save-task" data-id="${esc(e.id)}">${ic("plus")}Save as a task</button>
-      <button class="btn sm ghost" data-hub="copy" data-text="${esc(e.output)}">${ic("copy")}Copy output</button></div></details>`;
+      <button class="btn sm ghost" data-hub="copy" data-text="${esc(e.output)}">${ic("copy")}Copy output</button>
+      ${e.status !== "ok" && e.status !== "waiting" && app.hasAI?.() ? `<button class="btn sm ghost" data-hub="ask-why" data-id="${esc(e.id)}">${ic("sparkles")}Ask the assistant</button>` : ""}</div></details>`;
   }
   const needConnect = (what) => `<div class="panel center"><div class="orb">${ic("github")}</div><h2>Connect your storage first</h2>
     <p class="muted">${esc(what)}</p><button class="btn primary" data-hub="setup" data-page="storage">${ic("github")}Connect GitHub</button></div>`;
@@ -317,32 +318,78 @@ export function createHub(app) {
   const copyLine = (shown, text = shown) => `<div class="copy-line"><code>${esc(shown)}</code><button type="button" class="btn sm" data-hub="copy" data-text="${esc(text)}">${ic("copy")}Copy</button></div>`;
   const linkHTML = () => `<p class="muted">Your computers were set up from another phone or browser. To press their buttons from here too, open Settings there, copy the <b>device password</b>, and paste it here.</p>
     <div class="copy-line"><input class="input" data-pair type="password" placeholder="Device password" autocomplete="off" aria-label="Device password" /><button type="button" class="btn" data-hub="pair-enter">Use it</button></div>`;
-  function installCommand() {
-    const s = app.settings(), code = ensureCode();
+  // One command for any machine: the installer works out what the machine is,
+  // installs only what is missing, signs in to GitHub and starts the helper.
+  const installerUrl = () => (isNative() ? `${SITE}runner/install.sh` : new URL("runner/install.sh", location.href).href);
+  function installCommand(code = ensureCode()) {
+    const s = app.settings();
     if (!code) return "";
-    const url = isNative() ? `${SITE}runner/taskhub_runner.py` : new URL("runner/taskhub_runner.py", location.href).href;
-    return `curl -fsSL ${url} -o ~/taskhub_runner.py && python3 ~/taskhub_runner.py setup --repo ${s.owner}/${s.repo} --code ${code} && python3 ~/taskhub_runner.py install-service`;
+    return `curl -fsSL ${installerUrl()} -o ~/taskhub_install.sh && sh ~/taskhub_install.sh --repo ${s.owner}/${s.repo} --code ${code}`;
   }
+
+  // In the Android app: the phone signs in to the server over SSH (through Termux)
+  // and runs the installer there, so nothing has to be pasted anywhere.
+  const SSH_USER = /^[a-z_][a-z0-9_.-]{0,31}$/i, SSH_HOST = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/;
+  async function setUpServer(form) {
+    const val = (n) => form.querySelector(`[data-ssh="${n}"]`).value.trim();
+    const note = form.querySelector("[data-ssh-note]");
+    const user = val("user"), host = val("host"), port = val("port") || "22";
+    const name = (val("name") || host.split(".")[0]).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 30);
+    const bad = !SSH_HOST.test(host) ? "Type the server's address, like example.com or 192.168.1.20."
+      : !SSH_USER.test(user) ? "Type the name you sign in to that server with."
+        : !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535 ? "The port is a number, usually 22."
+          : !name ? "Give it a short name." : !phoneReady() ? "Finish setting up this phone first (Termux has to be ready)." : "";
+    note.textContent = bad;
+    if (bad) return;
+    const s = app.settings(), at = `${user}@${host}`, to = `-p ${port} ${at}`;
+    const remote = `curl -fsSL ${installerUrl()} -o ~/taskhub_install.sh || wget -q ${installerUrl()} -O ~/taskhub_install.sh; sh ~/taskhub_install.sh --repo ${s.owner}/${s.repo} --code {{CODE}} --device ${name}`;
+    try {
+      const r = await app.jobs.run({
+        title: `Set up ${host} so it shows up in Devices`,
+        doneText: `Done. ${name} will show up in Devices within a minute.`,
+        hidden: { CODE: ensureCode() },
+        after: () => loadDevices(),
+        steps: [
+          { title: "Get SSH ready on this phone. Installs it in Termux if it is missing and makes the phone's own key", timeout: 300,
+            run: 'command -v ssh >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive pkg install -y openssh; mkdir -p ~/.ssh && chmod 700 ~/.ssh; [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519' },
+          { title: `Sign in to ${host} as ${user}, once. Termux opens and asks for that server's password`, timeout: 300, interactive: true,
+            run: `if ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 ${to} true 2>/dev/null; then echo "This phone can already sign in."; else ssh-copy-id -o StrictHostKeyChecking=accept-new ${to}; fi` },
+          { title: `Install the helper on ${host}. Termux shows a short code and an address: open the address, type the code and approve, so the server can reach your storage`, timeout: 900, interactive: true,
+            run: `ssh -t ${to} '${remote}'` },
+        ],
+      });
+      if (r.allowed && r.ok) loadDevices();
+    } catch (err) { note.textContent = err.message; }
+  }
+  function sshFormHTML() {
+    return `<div class="ssh-form" data-ssh-form>
+        <input class="input" data-ssh="host" placeholder="Server address (example.com or 192.168.1.20)" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Server address" />
+        <div class="pair"><input class="input" data-ssh="user" placeholder="Your user name there" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="User name on the server" />
+          <input class="input" data-ssh="name" placeholder="Name to show (optional)" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Name to show in Devices" /></div>
+        <details class="adv"><summary>It uses a different port</summary><input class="input" data-ssh="port" inputmode="numeric" placeholder="22" aria-label="SSH port" /></details>
+        <div class="btn-row"><button type="button" class="btn primary" data-hub="ssh-setup">Set it up</button></div>
+        <p class="status bad" data-ssh-note role="status"></p>
+        <p class="muted">You'll see what it is about to do and be asked to allow it. You type the server's password yourself, in Termux; the app never sees it.</p></div>`;
+  }
+
   function addDeviceHTML(brief = false) {
     if (needsPassword()) return linkHTML();
     const install = installCommand();
     if (!install) return `<p class="muted">${state.error ? esc(state.error) : "Checking your storage…"}</p>`;
-    return `<ol class="steps">
-      <li><b>Get that computer ready.</b>
-        <p class="muted">It needs Python, git and GitHub's command-line tool, signed in. Once per computer.</p>
-        <details class="adv"><summary>Show the commands</summary>
-          <p class="muted">Ubuntu or Debian</p>${copyLine("sudo apt install -y python3 git gh && gh auth login && gh auth setup-git")}
-          <p class="muted">Arch</p>${copyLine("sudo pacman -S --needed python git github-cli && gh auth login && gh auth setup-git")}
-          <p class="muted">Mac, with Homebrew</p>${copyLine("brew install python git gh && gh auth login && gh auth setup-git")}
-          <p class="muted">A phone, inside Termux</p>${copyLine("pkg install python git gh && gh auth login && gh auth setup-git")}</details></li>
-      <li><b>Paste this one command there.</b>
-        <p class="muted">It asks one thing, a name for that computer. Press Enter to accept its suggestion.</p>
+    const paste = `<p class="muted">Open a terminal on that computer and paste this one command. It works out what the machine is, installs only what is missing, signs in to GitHub and starts the helper. It may ask for that computer's password.</p>
         ${copyLine(install.replace(pairingCode(), "••••••••"), install)}
-        <p class="muted">The command carries this hub's device password, so paste it only into computers that are yours.</p></li>
-      <li><b>It shows up here within a minute.</b>
-        <div class="btn-row"><button type="button" class="btn sm" data-hub="refresh-devices" ${state.loading ? "disabled" : ""}>${ic("refresh")}${state.loading ? "Checking…" : "Check now"}</button></div></li>
-    </ol>${brief ? "" : `
-    <p class="muted">Each computer keeps its own list of allowed actions in <code>~/.config/taskhub-runner/actions.toml</code>. Add SSH commands there to reach other servers. The hub can only press those buttons; it can never send a command of its own.</p>`}`;
+        <p class="muted">The command carries this hub's device password, so paste it only into computers that are yours.</p>`;
+    const check = `<div class="btn-row"><button type="button" class="btn sm" data-hub="refresh-devices" ${state.loading ? "disabled" : ""}>${ic("refresh")}${state.loading ? "Checking…" : "Check now"}</button></div>`;
+    const body = isNative()
+      ? `<ol class="steps">
+          <li><b>A server you reach with SSH: let this phone do it.</b>${sshFormHTML()}</li>
+          <li><b>A laptop or desktop: paste one command there.</b>${paste}</li>
+          <li><b>It shows up here within a minute.</b>${check}</li></ol>`
+      : `<ol class="steps">
+          <li><b>Paste one command on that computer.</b>${paste}</li>
+          <li><b>It shows up here within a minute.</b>${check}</li></ol>`;
+    return body + (brief ? "" : `
+    <p class="muted">Each computer keeps its own list of allowed actions in <code>~/.config/taskhub-runner/actions.toml</code>. The hub can only press those buttons on a computer; it can never send it a command of its own.</p>`);
   }
   // Settings: the one place the device password can be copied from or replaced.
   function passwordHTML() {
@@ -467,7 +514,7 @@ export function createHub(app) {
       ${button || ""}</div>`;
   const btn = (label, attrs) => `<button type="button" class="btn sm" ${attrs}>${esc(label)}</button>`;
   const nchat = ([id, name, canList]) => row("message", name,
-      signedIn[id] ? "Signed in on this phone" : id === "gemini" ? "Google may refuse to sign in inside an app. If it does, share the chat from the Gemini app." : "Sign in once. Your session stays on this phone.",
+      signedIn[id] ? "Signed in on this phone" : id === "gemini" ? "Google may refuse to sign in inside an app. If it does, share the chat from the Gemini app." : "Lets the app read your chats there to find tasks.",
       signedIn[id] ? ["good", "Signed in"] : null,
       `<span class="row-btns">${signedIn[id] && canList ? btn("Recent chats", `data-hub="conn-list" data-service="${id}" data-label="${name}"`) : ""}${btn(signedIn[id] ? "Open" : "Sign in", `data-hub="conn-open" data-service="${id}"`)}${signedIn[id] ? `<button type="button" class="btn sm ghost" data-hub="conn-out" data-service="${id}" data-label="${name}">Sign out</button>` : ""}</span>`);
   const mailStatus = () => (app.configured() && app.meta().ingestLastRun ? ["good", `Checked ${friendlyDateTime(app.meta().ingestLastRun)}`] : ["", "Not turned on"]);
@@ -477,7 +524,7 @@ export function createHub(app) {
       btn(app.meta().ingestLastRun ? "Details" : "How to turn on", 'data-hub="settings" data-focus="ingestStatus"'));
     return isNative()
       ? `<div class="panel list">${SERVICES.filter(([id]) => id !== "gemini").map(nchat).join("")}${mail}</div>
-         <p class="muted note">Sign in yourself on each one you want. The session stays on this phone. Later, open a chat there and press <b>Pull tasks from this chat</b>.</p>`
+         <p class="muted note">This is for pulling tasks out of chats you already had there. It doesn't power the assistant. Sign in yourself on each one you want; the session stays on this phone.</p>`
       : `<div class="panel list">${mail}</div>
          <p class="muted note">Signing in to Claude or ChatGPT works in the Android app. In a browser you can paste a chat or open an export from Connections.</p>`;
   }
@@ -580,6 +627,12 @@ export function createHub(app) {
       case "phone-settings": call("phone.appSettings").catch((err) => toast(err.message)); break;
       case "phone-termux": call("phone.openTermux").catch((err) => toast(err.message)); break;
       case "phone-edit": editPhone(); break;
+      case "ssh-setup": setUpServer(el.closest("[data-ssh-form]")); break;
+      case "ask-why": {
+        const x = activity.find((a) => a.id === d.id);
+        if (x) app.askAssistant(`"${x.label || x.action}" on ${x.device} didn't work (${statusText(x)}).\nOutput:\n${(x.output || "(none)").slice(-2500)}\n\nTell me in plain words what went wrong and what I can do about it.`);
+        break;
+      }
       case "conn-open": call("connector.open", { service: d.service }).catch((err) => toast(err.message)); break;
       case "conn-out":
         if (confirm(`Sign out of ${d.label} in TaskHub? This removes its session from this app only.`)) call("connector.signOut", { service: d.service }).then(loadSignedIn, (err) => toast(err.message));

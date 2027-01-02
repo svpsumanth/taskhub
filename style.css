@@ -567,3 +567,44 @@ dialog.setup { width: min(560px, calc(100vw - 32px)); height: min(680px, 92dvh);
   .setup-foot { padding-bottom: env(safe-area-inset-bottom); }
   .setup-head { padding-top: calc(12px + env(safe-area-inset-top)); padding-left: 20px; }
 }
+
+/* ---------- the job window: what the app is doing in Termux ---------- */
+.job-steps { list-style: none; margin: 12px 0 0; padding: 0; }
+.job-step { padding: 12px 0; border-top: 1px solid var(--border); }
+.job-step:first-child { border-top: 0; }
+.job-line { display: flex; gap: 10px; align-items: flex-start; }
+.job-mark { flex: none; width: 18px; height: 18px; margin-top: 2px; display: grid; place-items: center; border: 1px solid var(--border-2, var(--border)); }
+.job-mark .ic { width: 14px; height: 14px; }
+.job-step.ok .job-mark { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.job-step.running .job-mark { border-color: transparent; }
+.job-step.failed .job-mark, .job-step.timeout .job-mark, .job-step.no-response .job-mark { border-color: var(--danger); color: var(--danger); }
+.job-text { flex: 1; min-width: 0; }
+.job-text b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.job-step.waiting .job-text b, .job-step.skipped .job-text b { color: var(--text-2); font-weight: 400; }
+.job-state { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-2); }
+.job-step .status, .job-step .adv { margin: 8px 0 0 28px; }
+.job-step .adv summary { font-size: 12.5px; }
+.spin { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+.ssh-form { display: grid; gap: 8px; margin-top: 10px; }
+.ssh-form .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* ---------- assistant: today, no-key panel, earlier chats, model picker ---------- */
+.ask-today, .ask-history { background: var(--surface); padding: 14px 16px; }
+.ask-today-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ask-today-head b { font-weight: 600; }
+.ask-today ul, .ask-history ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.ask-today li, .ask-history li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+.ask-today .grow, .ask-history .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ask-today .late { color: var(--danger); font-size: 12.5px; white-space: nowrap; }
+.tick { flex: none; width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--text-3); background: none; border-radius: var(--r); }
+.tick:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.hist { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; font: inherit; }
+.hist .muted { flex: none; font-size: 12.5px; }
+.ask-key { display: grid; gap: 8px; padding: 16px; }
+.ask-key b { font-weight: 600; }
+.ask-key .muted { max-width: 60ch; }
+.ask-foot { flex-wrap: wrap; }
+.ask-foot-btns { display: flex; gap: 4px; margin-left: auto; }
+.ask-model { flex: 0 1 150px; min-width: 0; max-width: 150px; height: 28px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; border-radius: 0; }

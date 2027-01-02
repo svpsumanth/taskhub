@@ -195,6 +195,20 @@
     </div>
   </dialog>
 
+  <!-- What the app is doing in Termux, step by step -->
+  <dialog id="jobDlg" class="job" aria-labelledby="jobTitle">
+    <div class="dlg">
+      <header class="dlg-head"><h2 id="jobTitle">Working</h2></header>
+      <div class="dlg-body" id="jobBody"></div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" id="jobAsk" hidden><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg>Ask the assistant</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="jobAgain" hidden>Try again</button>
+        <button type="button" class="btn primary" id="jobClose">Close</button>
+      </footer>
+    </div>
+  </dialog>
+
   <!-- Run a device action that needs input -->
   <dialog id="runDlg" aria-labelledby="runTitle">
     <form method="dialog" id="runForm">
