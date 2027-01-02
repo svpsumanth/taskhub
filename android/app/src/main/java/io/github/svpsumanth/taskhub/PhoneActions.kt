@@ -33,7 +33,8 @@ object PhoneActions {
     fun device(ctx: Context): JSONObject = JSONObject()
         .put("name", "This phone")
         .put("platform", "Android ${Build.VERSION.RELEASE} · Termux")
-        .put("termux", JSONObject().put("installed", Termux.installed(ctx)).put("permitted", Termux.permitted(ctx)))
+        .put("termux", JSONObject().put("installed", Termux.installed(ctx)).put("supported", Termux.supported(ctx))
+            .put("permitted", Termux.permitted(ctx)).put("version", Termux.version(ctx)))
         .put("actions", actions(ctx))
 
     private fun validPattern(p: String): String =

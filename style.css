@@ -313,6 +313,12 @@ textarea.input { resize: vertical; min-height: 64px; line-height: 1.45; }
 .panel .copy-line { margin-top: 10px; }
 .panel .copy-line .input { flex: 1; }
 .panel .steps { margin-top: 14px; }
+.steps.setup { margin-bottom: 14px; }
+.steps.setup li > b { display: block; }
+.steps.setup li.done > b { font-weight: 500; color: var(--text-2); }
+.steps.setup li.done .ic { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; color: var(--ok); }
+.steps.setup .status { margin-top: 6px; }
+.steps.setup .btn-row { margin-top: 10px; }
 .panel .steps .muted { margin-top: 8px; }
 .panel .steps .copy-line { margin-top: 6px; }
 .panel code { font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

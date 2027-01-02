@@ -35,6 +35,8 @@ export function createHub(app) {
   let root = null, shown = null;
   // In the Android app: this phone as a device, and which AI sites are signed in.
   let phone = null, signedIn = {};
+  let phoneBlocked = false; // Android stopped asking for the Termux permission
+
 
   const pairingCode = () => localStorage.getItem(LS_KEY) || "";
   const saveDevices = () => localStorage.setItem(LS_DEVICES, JSON.stringify(devices));
@@ -319,14 +321,28 @@ export function createHub(app) {
     const t = phone.termux, ready = phoneReady();
     const cmd = (text) => `<div class="copy-line"><code>${esc(text)}</code><button class="btn sm" data-hub="copy" data-text="${esc(text)}">${ic("copy")}Copy</button></div>`;
     const last = activity.find((e) => e.device === phone.name);
-    let notice = "";
+    // Setup is three things in a fixed order. They stay on screen, ticked off one by
+    // one, until an action has actually run here; after that they only get in the way.
+    const worked = activity.some((e) => e.local && e.status === "ok");
+    const fdroid = "https://f-droid.org/packages/com.termux/";
+    const step = (done, title, body) => `<li class="${done ? "done" : ""}"><b>${done ? ic("check") : ""}${title}</b>${done ? "" : body}</li>`;
+    let one;
     if (!t.installed) {
-      notice = `<p class="status bad">Termux isn't installed. Actions on this phone run inside Termux.</p>
-        <div class="btn-row"><button class="btn sm primary" data-hub="open-url" data-url="https://f-droid.org/packages/com.termux/">Get Termux</button><button class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`;
-    } else if (!t.permitted) {
-      notice = `<p class="status">TaskHub needs your permission to run commands in Termux.</p>
-        <div class="btn-row"><button class="btn sm primary" data-hub="phone-grant">Allow</button></div>`;
-    }
+      one = step(false, "Install Termux", `<p class="muted">Actions on this phone run inside Termux. Get it from F-Droid, not from the Play Store: the Play Store version can't take commands from other apps.</p>
+        <div class="btn-row"><button class="btn sm primary" data-hub="open-url" data-url="${fdroid}">Get Termux</button><button class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`);
+    } else if (!t.supported) {
+      one = step(false, "Replace this Termux", `<p class="status bad">The Termux on this phone is the Play Store version${t.version ? ` (${esc(t.version)})` : ""}. It has no way for other apps to run commands, which is why Android has nothing to allow and nothing in Settings.</p>
+        <p class="muted">Uninstall it, then install the one from F-Droid. Uninstalling erases the files and packages inside Termux, so copy out anything you need first.</p>
+        <div class="btn-row"><button class="btn sm primary" data-hub="open-url" data-url="${fdroid}">Get Termux from F-Droid</button><button class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`);
+    } else one = step(true, "Termux is installed", "");
+    const canAsk = t.installed && t.supported;
+    const two = step(t.permitted, t.permitted ? "TaskHub may use Termux" : "Let TaskHub use Termux", !canAsk ? "" : phoneBlocked
+      ? `<p class="muted">Android has stopped asking because it was refused before. Open TaskHub's page in Android's settings, then: <b>Permissions</b>, <b>Additional permissions</b> at the bottom, <b>Run commands in Termux environment</b>, <b>Allow</b>.</p>
+        <div class="btn-row"><button class="btn sm primary" data-hub="phone-settings">Open that page</button><button class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`
+      : `<p class="muted">Android will ask once. Choose Allow.</p><div class="btn-row"><button class="btn sm primary" data-hub="phone-grant">Allow</button></div>`);
+    const three = step(false, "Turn on one setting in Termux", !t.permitted ? "" : `<p class="muted">Copy this, open Termux, paste it and press Enter. Then come back and press an action below.</p>${cmd(TERMUX_SETUP)}
+        <div class="btn-row"><button class="btn sm" data-hub="phone-termux">Open Termux</button></div>`);
+    const notice = worked && ready ? "" : `<ol class="steps setup">${one}${two}${three}</ol>`;
     const buttons = phone.actions.length
       ? phone.actions.map((a) => `<button class="btn act" data-hub="run" data-device="${esc(phone.name)}" data-action="${esc(a.id)}" ${ready ? "" : "disabled"}>${ic("terminal")}${esc(a.label)}${a.params?.length ? "…" : ""}</button>`).join("")
       : `<span class="muted">No actions yet. Add one to get a button here.</span>`;
@@ -336,8 +352,8 @@ export function createHub(app) {
         <button class="btn sm ghost" data-hub="phone-edit">${ic("terminal")}Edit actions</button></div>
       ${notice}<div class="act-grid">${buttons}</div>
       ${last ? `<div class="last">${entryHTML(last, { open: true, withDevice: false })}</div>` : ""}
-      <details class="adv"><summary>One-time setting in Termux</summary>
-        <p class="muted">Termux only takes commands from other apps after you turn that on. Run this once in Termux:</p>${cmd(TERMUX_SETUP)}
+      <details class="adv"><summary>${worked && ready ? "Setup and servers" : "Reaching a server"}</summary>
+        ${worked && ready ? `<p class="muted">If actions stop working after reinstalling Termux, run this once in Termux:</p>${cmd(TERMUX_SETUP)}` : ""}
         <p class="muted">To reach a server, add an action such as <code>ssh myserver uptime</code>. It uses the SSH keys you already have in Termux.</p></details></div>`;
   }
 
@@ -498,7 +514,11 @@ export function createHub(app) {
       case "copy": toast((await copyText(d.text)) ? "Copied" : "Couldn't copy. Your browser blocked clipboard access."); break;
       case "open-url": call("openUrl", { url: d.url }).catch((err) => toast(err.message)); break;
       case "phone-refresh": loadPhone(); break;
-      case "phone-grant": call("phone.grant").then(loadPhone, (err) => toast(err.message)); break;
+      case "phone-grant":
+        call("phone.grant").then((r) => { phoneBlocked = Boolean(r && r.blocked); return loadPhone(); }, (err) => { toast(err.message); loadPhone(); });
+        break;
+      case "phone-settings": call("phone.appSettings").catch((err) => toast(err.message)); break;
+      case "phone-termux": call("phone.openTermux").catch((err) => toast(err.message)); break;
       case "phone-edit": editPhone(); break;
       case "conn-open": call("connector.open", { service: d.service }).catch((err) => toast(err.message)); break;
       case "conn-out":

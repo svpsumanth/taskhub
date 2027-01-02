@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.ViewGroup
 import android.webkit.ValueCallback
@@ -210,11 +211,27 @@ class MainActivity : ComponentActivity() {
             }
             "phone.grant" -> {
                 if (!Termux.installed(this)) return fail(id, "Install Termux first.")
+                if (!Termux.supported(this)) return fail(id, "This version of Termux can't take commands from other apps.")
                 onPermission = { granted ->
-                    if (granted) ok(id)
-                    else fail(id, "Android didn't grant it. Open TaskHub's App info, then Permissions, and allow \"Run commands in Termux environment\".")
+                    // After two refusals Android stops asking, and the only way left is its own
+                    // settings page. "blocked" tells the page to offer a button that opens it.
+                    ok(id, JSONObject().put("granted", granted)
+                        .put("blocked", !granted && !shouldShowRequestPermissionRationale(Termux.PERMISSION)))
                 }
                 permission.launch(Termux.PERMISSION)
+            }
+            "phone.appSettings" -> {
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                    ok(id)
+                } catch (e: ActivityNotFoundException) {
+                    fail(id, "Open Settings, then Apps, then TaskHub, by hand.")
+                }
+            }
+            "phone.openTermux" -> {
+                val launch = packageManager.getLaunchIntentForPackage(Termux.PACKAGE) ?: return fail(id, "Termux isn't installed.")
+                startActivity(launch)
+                ok(id)
             }
             "phone.run" -> PhoneActions.run(this, args.optString("id"), args.optJSONObject("params") ?: JSONObject()) { ok(id, it) }
 

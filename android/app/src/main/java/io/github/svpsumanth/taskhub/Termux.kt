@@ -33,6 +33,23 @@ object Termux {
         false
     }
 
+    /**
+     * True when the installed Termux lets other apps run commands. The build on
+     * Google Play has neither the permission nor the service, so Android has
+     * nothing to ask the user about and nothing to show in Settings.
+     */
+    fun supported(ctx: Context): Boolean = try {
+        ctx.packageManager.getPermissionInfo(PERMISSION, 0).packageName == PACKAGE
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    fun version(ctx: Context): String = try {
+        ctx.packageManager.getPackageInfo(PACKAGE, 0).versionName.orEmpty()
+    } catch (e: PackageManager.NameNotFoundException) {
+        ""
+    }
+
     fun permitted(ctx: Context): Boolean =
         ctx.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
