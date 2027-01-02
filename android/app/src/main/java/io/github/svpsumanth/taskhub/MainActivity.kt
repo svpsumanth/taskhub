@@ -194,7 +194,7 @@ class MainActivity : ComponentActivity() {
             "openUrl" -> { openExternal(Uri.parse(args.optString("url"))); ok(id) }
             "ui.theme" -> {
                 val dark = args.optBoolean("dark")
-                root.setBackgroundColor(Color.parseColor(if (dark) "#0F0F12" else "#F5F5F8"))
+                root.setBackgroundColor(Color.parseColor(if (dark) "#121311" else "#F4F2EC"))
                 WindowCompat.getInsetsController(window, root).apply {
                     isAppearanceLightStatusBars = !dark
                     isAppearanceLightNavigationBars = !dark

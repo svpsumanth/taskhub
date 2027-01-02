@@ -420,7 +420,7 @@ def cmd_setup(args) -> None:
     if not DEVICE_RE.match(device):
         sys.exit("Device names use lowercase letters, digits and dashes.")
     if len(secret) < 20:
-        sys.exit("That pairing code looks too short. Copy it from the app: Devices -> Pairing code.")
+        sys.exit("That code looks too short. Copy the install command again from the app (Devices, then Add a computer).")
     HOME.mkdir(parents=True, exist_ok=True)
     HOME.chmod(0o700)
     lines = [f"repo = {json.dumps(repo)}", f"device = {json.dumps(device)}", f"secret = {json.dumps(secret)}", "poll = 10"]

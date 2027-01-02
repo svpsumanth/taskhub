@@ -28,8 +28,12 @@ Settings → Pages → Deploy from branch `main` / root. The app is now at
 `https://<you>.github.io/taskhub/`.
 
 **Each user, on each device:**
-1. Open the app. On first run it asks you to connect GitHub.
-2. Tap **Create a GitHub token**. GitHub opens with the right permission
+1. Open the app. On first run a guided setup opens, one page per step:
+   storage (GitHub), the assistant, this phone (Android app only), computers
+   and servers, accounts, reminders. Every page can be skipped, and the setup
+   can be reopened under **Settings → Guided setup**. The GitHub page works
+   like this:
+2. Tap **Open GitHub**. GitHub opens with the right permission
    (`repo`) already selected. Pick an expiration and click **Generate token**.
 3. Paste the token and tap **Connect**. The app creates a private
    `taskhub-data` repo in your account, or reuses it if it already exists,
@@ -112,15 +116,21 @@ tasks out. The file is read in your browser and not uploaded.
 The **Devices** screen shows buttons for actions you have allowed on each of
 your machines. Pressing one runs it there and shows the output in the app.
 
-1. In the app, open **Devices** and create a pairing code.
-2. On the machine (a laptop, a server, or an Android phone with Termux),
+1. On the machine (a laptop, a server, or an Android phone with Termux),
    install Python 3.11+, git and the GitHub CLI, then run `gh auth login` and
    `gh auth setup-git`.
-3. Download `runner/taskhub_runner.py` (the Devices screen shows the exact
-   command), run `python3 taskhub_runner.py setup`, then `run`. Use
-   `install-service` to start it automatically.
-4. Edit `~/.config/taskhub-runner/actions.toml` on that machine to add your
+2. In the app, open **Devices → Add a computer or server**, copy the one
+   command shown there and paste it into a terminal on that machine. It
+   downloads `runner/taskhub_runner.py`, sets it up and starts it. The only
+   question it asks is a name for the machine.
+3. Edit `~/.config/taskhub-runner/actions.toml` on that machine to add your
    own actions, for example an SSH command to one of your servers.
+
+The command carries the hub's **device password** (the runner calls it the
+pairing code). The app makes it by itself the first time you add a computer,
+so there is nothing to create or type. To use the hub from a second phone or
+browser, copy it under **Settings → Device password** on the first one and
+paste it on the second.
 
 How it stays safe:
 
@@ -129,8 +139,8 @@ How it stays safe:
 - A device only runs actions listed in its own `actions.toml`. The app picks
   an action by name and can fill in parameters that match the pattern you set.
   It cannot send a command.
-- Every request is signed with the pairing code, which is stored only in your
-  browser and on your devices, never in the repo. A request expires after ten
+- Every request is signed with the device password, which is stored only in
+  your browser and on your devices, never in the repo. A request expires after ten
   minutes and runs once.
 - SSH keys stay on the device that uses them.
 
@@ -142,8 +152,11 @@ the app so it opens offline, and adds what only a phone app can do:
 - **This phone as a device.** Devices shows "This phone" with buttons that run
   commands in Termux. Edit the buttons under **Edit actions**. To reach a
   server, add an action such as `ssh myserver uptime`; it uses the SSH keys
-  already in Termux. One-time setup: install Termux, press **Allow** in the
-  app, and run the command shown under "One-time setting in Termux".
+  already in Termux. One-time setup, which the app walks through and ticks
+  off: install Termux **from F-Droid or GitHub**, press **Allow**, and paste
+  one line into Termux. The Google Play version of Termux cannot take
+  commands from other apps (it has no such permission, so Android shows
+  nothing to allow); the app detects it and says to replace it.
 - **Sign in to Claude, ChatGPT or Gemini** from Connections. Each opens in a
   browser screen inside the app; you sign in yourself and the session stays on
   the phone. Open a chat and press **Pull tasks from this chat**. "Recent
@@ -175,7 +188,7 @@ syncing while the app is closed, and built-in SSH without Termux.
 
 ## Privacy notes
 
-- The token, API keys and pairing code live only in each browser's local storage. Revoke a
+- The token, API keys and device password live only in each browser's local storage. Revoke a
   token on GitHub at any time (Settings → Developer settings → Tokens) if a
   device is lost.
 - If the app repo is public, only the code is public. Your tasks are in the

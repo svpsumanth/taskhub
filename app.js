@@ -2,6 +2,7 @@
 // No build step, no server: tasks live in a JSON file that every device
 // reads and writes through the GitHub Contents API.
 
+import { createSetup } from "./setup.js";
 import { createHub } from "./hub.js";
 import { createAssistant } from "./assistant.js";
 import { createChatImport } from "./chatimport.js";
@@ -610,7 +611,8 @@ function render() {
   $("#list").hidden = !onTasks;
   $("#hubView").hidden = onTasks || view === "assistant";
   $("#assistantView").hidden = view !== "assistant";
-  $("#banner").hidden = configured() || !live().length || !(onTasks || view === "home");
+  // On Home the "finish setting up" card already says this.
+  $("#banner").hidden = configured() || !live().length || !(onTasks || (view === "home" && !setup.cardHTML()));
   const empty = $("#empty");
   if (view === "assistant") {
     empty.hidden = true;
@@ -839,7 +841,7 @@ function applyTheme(mode) {
   if (mode === "light" || mode === "dark") { document.documentElement.dataset.theme = mode; localStorage.setItem(LS_THEME, mode); }
   else { delete document.documentElement.dataset.theme; localStorage.removeItem(LS_THEME); }
   const dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  for (const m of $$('meta[name="theme-color"]')) m.content = dark ? "#0f0f12" : "#f5f5f8";
+  for (const m of $$('meta[name="theme-color"]')) m.content = dark ? "#121311" : "#f4f2ec";
   if (isNative()) call("ui.theme", { dark }).catch(() => {});
 }
 
@@ -872,10 +874,17 @@ function renderSettings() {
     $("#ingestPrompt").textContent = `Create a daily scheduled task that follows INGEST.md in my GitHub repo ${settings.owner}/${settings.repo}, using my Gmail and meetings.`;
   }
   renderGoogle();
+  renderPairBox();
   $("#geminiKey").value = settings.geminiKey || "";
   $("#anthropicKey").value = settings.anthropicKey || "";
   const theme = localStorage.getItem(LS_THEME) || "auto";
   for (const r of $$('#themeSeg input')) r.checked = r.value === theme;
+}
+
+function renderPairBox() {
+  $("#pairSec").hidden = !configured();
+  // Leave it alone while someone is typing a password into it.
+  if (!$("#pairBox").contains(document.activeElement)) $("#pairBox").innerHTML = configured() ? hub.passwordHTML() : "";
 }
 
 function openSettings(changeToken = false, focusId = "") {
@@ -892,7 +901,10 @@ function openSettings(changeToken = false, focusId = "") {
 for (const b of $$(".js-settings")) b.onclick = () => openSettings();
 for (const b of $$(".js-sync")) b.onclick = () => (configured() ? sync() : openSettings());
 
-$("#settingsDlg").addEventListener("close", () => { hubDirty = true; render(); });
+$("#settingsDlg").addEventListener("close", () => { hubDirty = true; render(); setup.refresh(); });
+$("#pairBox").addEventListener("click", (e) => hub.handleClick(e));
+$("#setupAgainBtn").onclick = () => { $("#settingsDlg").close(); setup.open("welcome"); };
+$("#bannerBtn").onclick = () => setup.open("storage");
 
 $("#haveTokenBtn").onclick = () => {
   const help = $("#haveTokenHelp");
@@ -1012,10 +1024,14 @@ $("#googleBox").addEventListener("click", async (e) => {
 for (const id of ["geminiKey", "anthropicKey"]) {
   $("#" + id).addEventListener("change", (e) => {
     const v = e.target.value.trim();
-    if (v) settings[id] = v; else delete settings[id];
-    saveSettings();
-    toast(v ? "Key saved on this device" : "Key removed");
+    saveKey(id, v);
   });
+}
+function saveKey(id, v) {
+  if (v) settings[id] = v; else delete settings[id];
+  saveSettings();
+  if ($("#" + id)) $("#" + id).value = v;
+  toast(v ? "Key saved on this device" : "Key removed");
 }
 $("#themeSeg").addEventListener("change", (e) => applyTheme(e.target.value));
 
@@ -1098,6 +1114,24 @@ async function connectGitHub(cfg, say) {
   return { cfg, created, found, isPrivate: Boolean(repo.data.private) };
 }
 
+// Connects, then takes the result into this device's settings. Returns what to tell the user.
+async function connect(cfg, say) {
+  const { cfg: done, created, found, isPrivate } = await connectGitHub(cfg, say);
+  const local = live().length;
+  settings = { ...done, ...deviceOnly(settings) };
+  saveSettings();
+  meta = { ...meta, private: isPrivate, dirty: local > 0, ingestChecked: 0 };
+  saveMeta();
+  changingToken = false;
+  const name = `${settings.owner}/${settings.repo}`;
+  render();
+  sync();
+  return created
+    ? `Created your private repo ${name}. You're all set.`
+    : `Found your existing ${name} with ${plural(found, "task")}.${local ? ` Merging in ${local} from this device.` : ""}`;
+}
+const connectError = (err) => (err instanceof TypeError ? "Couldn't reach GitHub. Check your connection and try again." : err.message || String(err));
+
 $("#connectForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.currentTarget;
@@ -1107,23 +1141,12 @@ $("#connectForm").addEventListener("submit", async (e) => {
   if (!cfg.token) { setStatus(status, "Paste a GitHub token first.", "bad"); f.token.focus(); return; }
   $("#connectBtn").disabled = true;
   try {
-    const { cfg: done, created, found, isPrivate } = await connectGitHub(cfg, (m) => setStatus(status, m));
-    const local = live().length;
-    settings = { ...done, ...deviceOnly(settings) };
-    saveSettings();
-    meta = { ...meta, private: isPrivate, dirty: local > 0, ingestChecked: 0 };
-    saveMeta();
-    changingToken = false;
+    const message = await connect(cfg, (m) => setStatus(status, m));
     $("#settingsDlg").close();
-    const name = `${settings.owner}/${settings.repo}`;
-    toast(created
-      ? `Created your private repo ${name}. You're all set.`
-      : `Found your existing ${name} with ${plural(found, "task")}.${local ? ` Merging in ${local} from this device.` : ""}`);
-    render();
-    sync();
+    toast(message);
   } catch (err) {
     console.error(err);
-    setStatus(status, err instanceof TypeError ? "Couldn't reach GitHub. Check your connection and try again." : err.message || String(err), "bad");
+    setStatus(status, connectError(err), "bad");
   } finally {
     $("#connectBtn").disabled = false;
   }
@@ -1325,6 +1348,8 @@ const hub = createHub({
   importChats: (label) => chatImport.open(label),
   remoteChats: (label, items, fetchOne) => chatImport.openRemote(label, items, fetchOne),
   allTasks: () => tasks, saveSettings: () => saveSettings(), saveMeta: () => saveMeta(), google,
+  openSetup: (page) => setup.open(page), setupCard: () => setup.cardHTML(), hideSetupCard: () => setup.hideCard(),
+  hubChanged: () => { setup.refresh(); if ($("#settingsDlg").open) renderPairBox(); },
 });
 
 const assistant = createAssistant({
@@ -1334,12 +1359,29 @@ const assistant = createAssistant({
 
 const chatImport = createChatImport({ $, esc, ic, toast, openExtract });
 
+// ---------- guided setup ----------
+let remindersOn = false;
+async function setReminders(on) {
+  const r = await call("reminders.enable", { on });
+  remindersOn = Boolean(r.enabled);
+  $("#remindToggle").checked = remindersOn;
+  return r;
+}
+const setup = createSetup({
+  $, esc, ic, toast, hub, google, copyText, connect, connectError, openSettings, saveKey,
+  settings: () => settings, configured: () => configured(), hasAI: () => hasAI(), render: () => { hubDirty = true; render(); },
+  reminders: () => remindersOn, setReminders,
+});
+
 // ---------- boot ----------
 if (matchMedia("(max-width: 600px)").matches) $("#quickInput").placeholder = "Add a task…";
 applyTheme(localStorage.getItem(LS_THEME) || "auto");
 render();
 handleShare();
 if (configured()) sync(); else setSync("", "Not connected");
+// A first visit starts with the guided setup. Someone who already has tasks or a
+// connection here gets the Home card instead of being interrupted.
+if (setup.shouldAutoOpen() && !configured() && !live().length && !new URLSearchParams(location.search).has("text")) setup.open();
 window.addEventListener("focus", () => scheduleSync(200));
 window.addEventListener("online", () => scheduleSync(200));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) scheduleSync(200); });
@@ -1365,7 +1407,9 @@ if (isNative()) {
   on("resume", () => { hub.refreshNative(); scheduleSync(200); });
   // The phone's back button: close what is open, then go Home, then leave.
   window.__taskhubBack = () => {
-    const d = document.querySelector("dialog[open]");
+    // Dialogs opened later sit later in the page, so the last open one is on top.
+    const d = [...document.querySelectorAll("dialog[open]")].pop();
+    if (d && d.id === "setupDlg" && setup.back()) return true;
     if (d) { d.close(); return true; }
     if (view !== "home") { setView("home"); return true; }
     return false;
@@ -1375,8 +1419,7 @@ if (isNative()) {
   $("#remindToggle").onchange = async (e) => {
     try {
       const wanted = e.target.checked;
-      const r = await call("reminders.enable", { on: wanted });
-      e.target.checked = r.enabled;
+      const r = await setReminders(wanted);
       remindStatus(wanted && !r.enabled ? "Android isn't letting TaskHub show notifications. Allow them for TaskHub in the phone's Settings, under Apps, then switch this on again." : "", "bad");
     } catch (err) { e.target.checked = false; remindStatus(err.message, "bad"); }
   };
@@ -1389,7 +1432,9 @@ if (isNative()) {
   };
   call("ready").then((info) => {
     nativeInfo = info;
-    $("#remindToggle").checked = Boolean(info.reminders);
+    remindersOn = Boolean(info.reminders);
+    $("#remindToggle").checked = remindersOn;
+    setup.refresh();
     if (info.share) takeShare(info.share);
     applyTheme(localStorage.getItem(LS_THEME) || "auto");
     pushReminders();

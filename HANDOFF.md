@@ -63,6 +63,7 @@ A personal to-do system that:
 | `icons/icon.svg`, `icon-192.png`, `icon-512.png` | App icons |
 | `data-template/README.md`, `INGEST.md`, `scripts/add_suggestions.py` | Copied into each user's data repo on first connect |
 | `README.md` | User-facing setup instructions |
+| `setup.js` | Guided setup pages (session 3) |
 | `HANDOFF.md` | This file |
 
 ### Data format (`tasks.json`)
@@ -335,6 +336,52 @@ Emulator notes: `~/.android/avd/taskhub.avd`, started with
 nothing until `adb shell setprop debug.hwui.drawing_enabled 1` and an app
 restart. The WebView can be driven over Chrome DevTools after
 `adb forward tcp:9333 localabstract:webview_devtools_remote_<app pid>`.
+
+## Session 3 (2027-01-01): setup pages, hidden pairing code, new look
+
+What the user said: the app is too complicated and looks AI-built ("white and
+violet"); they could not find the Termux permission on their Samsung S25
+Ultra; they did not understand the pairing code; they want guided setup pages
+before the main features; the name "TaskHub" is too narrow now. **The name is
+not decided** (Helm, Relay, Switchboard, Conduit, Deck were offered). Only the
+visible name should change; keep the package id and repo names.
+
+- **Termux on the user's phone.** The Google Play build of Termux has no
+  `com.termux.permission.RUN_COMMAND` and no RunCommandService, so Android has
+  nothing to ask and nothing in Settings. Only the F-Droid/GitHub build works.
+  `Termux.supported()` detects this; the app says "Replace this Termux".
+- **Phone setup** is three ticked steps (`hub.phoneSteps()`): install or
+  replace Termux, Allow (with the Settings path when Android stops asking),
+  one line pasted into Termux. Done means an action has actually run.
+- **Guided setup** (`setup.js`, `#setupDlg`): Welcome, Storage, Assistant,
+  This phone (app only), Computers and servers, Accounts, Reminders (app
+  only), Done. Opens by itself on a first visit with nothing stored; otherwise
+  Home shows a "Finish setting up" card until storage, assistant and (in the
+  app) the phone are done or the card is dismissed. Reopen from Settings.
+  `localStorage["taskhub.setup"]` is `seen`, `done` or `hidden`.
+- **Pairing code hidden.** Now called the device password. `ensureCode()` in
+  `hub.js` makes it once storage is connected and no computer exists yet. It
+  travels inside the single install command (`setup --repo … --code … &&
+  install-service`), shown masked. If computers already exist and this
+  browser has no password, Devices asks for it instead of making a new one.
+  Settings → Device password copies or replaces it. The runner is unchanged
+  apart from one message.
+- **Look.** Ink on paper: warm neutral palette, ink for the main action, one
+  green for links and good states, serif titles (system serif stack),
+  monospace small-caps labels, flat hairline cards, 4 to 10 px corners. All
+  colours are variables at the top of `style.css`; `--on-accent` is the text
+  colour on an ink button. Icons, manifest and Android colours match.
+- **Tested.** Browser: the whole setup on the web page and on the fake-phone
+  page, light, dark and 375 px wide, against a stand-in GitHub
+  (`_test/fake_github.js`, `_web_test.html`, `_native_test.html`; all three
+  are git-ignored, and the two pages are `index.html` with the stand-ins
+  loaded first, so regenerate them after editing `index.html`). Emulator:
+  first run opens setup; the Termux page with real Termux (Android's prompt,
+  the not-set-up message, then a real run); notification prompt; back button;
+  upgrade over the previous build keeps data. Not tested: connecting real
+  GitHub from the setup page in the app, Google sign-in, a real phone, the
+  install command on a real machine (`install-service` was never run).
+- App version is 0.2.0 (versionCode 2), same debug key as 0.1.0.
 
 ### Next
 1. Install the APK on the user's phone and try Termux, a chat-site sign-in and

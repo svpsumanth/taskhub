@@ -119,7 +119,7 @@ object Termux {
 /** Termux explains a refusal in several marked-up lines. Keeps the sentence that says why. */
 private fun refusal(message: String): String {
     if (message.contains("allow-external-apps")) {
-        return "Termux isn't set to take commands from other apps yet. Do the one-time setting shown under this phone's actions, then try again."
+        return "Termux isn't set to take commands from other apps yet. Paste the one-line setting into Termux, then try again."
     }
     val why = message.lineSequence().map { it.replace("`", "").trim() }
         .filter { it.isNotEmpty() && !it.startsWith("Error Code") && !it.startsWith("Error Message") }

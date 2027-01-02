@@ -39,12 +39,22 @@ export function createHub(app) {
 
 
   const pairingCode = () => localStorage.getItem(LS_KEY) || "";
+  // The device password (the runner calls it the pairing code) signs every request to
+  // a computer. Nobody has to read it: it is made here the first time a computer is
+  // added, and it travels inside the install command.
+  const ensureCode = () => {
+    if (!pairingCode() && app.configured() && state.loaded && !devices.length) localStorage.setItem(LS_KEY, newPairingCode());
+    return pairingCode();
+  };
+  // Computers were set up from another phone or browser: this one has to be given
+  // their password, because a new one would be refused by every computer.
+  const needsPassword = () => !pairingCode() && devices.length > 0;
   const saveDevices = () => localStorage.setItem(LS_DEVICES, JSON.stringify(devices));
   const saveActivity = () => {
     activity = activity.slice(0, KEEP_ENTRIES);
     localStorage.setItem(LS_ACTIVITY, JSON.stringify(activity));
   };
-  const refresh = () => { if (root && shown) draw(); };
+  const refresh = () => { if (root && shown) draw(); app.hubChanged?.(); };
 
   // ---------- GitHub (hub branch) ----------
   const hubPath = (p) => `${app.repoPath()}/contents/${p.split("/").map(encodeURIComponent).join("/")}`;
@@ -92,6 +102,7 @@ export function createHub(app) {
     if (!isNative()) return;
     try { signedIn = await call("connector.status"); } catch { signedIn = {}; }
     if (shown === "connections") draw();
+    app.hubChanged?.();
   }
   const phoneReady = () => Boolean(phone?.termux.installed && phone.termux.permitted);
   const allDevices = () => (phone ? [{ name: phone.name, platform: phone.platform, local: true, actions: phone.actions }, ...devices] : devices);
@@ -121,7 +132,9 @@ export function createHub(app) {
     entry.status = ["ok", "failed", "timeout", "rejected", "expired"].includes(res.status) ? res.status : "failed";
     entry.exit_code = res.exit_code ?? null;
     entry.output = String(res.output || "").slice(0, KEEP_OUTPUT);
-    entry.reason = res.reason || "";
+    entry.reason = /signature doesn't match/i.test(res.reason || "")
+      ? "That computer was set up with a different device password. Copy the password from the phone or browser where the hub already works (Settings, then Device password) and paste it here."
+      : res.reason || "";
     entry.finished = res.finished || new Date().toISOString();
   }
 
@@ -156,7 +169,7 @@ export function createHub(app) {
     const device = findDevice(deviceName);
     const action = device?.actions.find((a) => a.id === actionId);
     if (!action) throw new Error(`${deviceName} has no action "${actionId}".`);
-    if (!device.local && !pairingCode()) throw new Error("This browser has no pairing code yet. Open Devices to add it.");
+    if (!device.local && !pairingCode()) throw new Error("This phone or browser isn't linked to your computers yet. Open Devices to link it.");
     for (const p of action.params || []) {
       const v = params[p.name] ?? p.default ?? "";
       let ok = !/[\r\n]/.test(v);
@@ -297,52 +310,97 @@ export function createHub(app) {
       <div class="btn-row"><button class="btn sm ghost" data-hub="save-task" data-id="${esc(e.id)}">${ic("plus")}Save as a task</button>
       <button class="btn sm ghost" data-hub="copy" data-text="${esc(e.output)}">${ic("copy")}Copy output</button></div></details>`;
   }
-  const needConnect = (what) => `<div class="panel center"><div class="orb">${ic("github")}</div><h2>Connect GitHub first</h2>
-    <p class="muted">${esc(what)}</p><button class="btn primary" data-hub="settings">${ic("github")}Connect GitHub</button></div>`;
+  const needConnect = (what) => `<div class="panel center"><div class="orb">${ic("github")}</div><h2>Connect your storage first</h2>
+    <p class="muted">${esc(what)}</p><button class="btn primary" data-hub="setup" data-page="storage">${ic("github")}Connect GitHub</button></div>`;
 
   // ---------- Devices ----------
-  function setupHTML() {
-    const s = app.settings();
+  const copyLine = (shown, text = shown) => `<div class="copy-line"><code>${esc(shown)}</code><button type="button" class="btn sm" data-hub="copy" data-text="${esc(text)}">${ic("copy")}Copy</button></div>`;
+  const linkHTML = () => `<p class="muted">Your computers were set up from another phone or browser. To press their buttons from here too, open Settings there, copy the <b>device password</b>, and paste it here.</p>
+    <div class="copy-line"><input class="input" data-pair type="password" placeholder="Device password" autocomplete="off" aria-label="Device password" /><button type="button" class="btn" data-hub="pair-enter">Use it</button></div>`;
+  function installCommand() {
+    const s = app.settings(), code = ensureCode();
+    if (!code) return "";
     const url = isNative() ? `${SITE}runner/taskhub_runner.py` : new URL("runner/taskhub_runner.py", location.href).href;
-    const cmd = (text) => `<div class="copy-line"><code>${esc(text)}</code><button class="btn sm" data-hub="copy" data-text="${esc(text)}">${ic("copy")}Copy</button></div>`;
+    return `curl -fsSL ${url} -o ~/taskhub_runner.py && python3 ~/taskhub_runner.py setup --repo ${s.owner}/${s.repo} --code ${code} && python3 ~/taskhub_runner.py install-service`;
+  }
+  function addDeviceHTML(brief = false) {
+    if (needsPassword()) return linkHTML();
+    const install = installCommand();
+    if (!install) return `<p class="muted">${state.error ? esc(state.error) : "Checking your storage…"}</p>`;
     return `<ol class="steps">
-      <li><b>Get the tools on that device and log in to GitHub.</b>
-        <p class="muted">Phone: install Termux, then</p>${cmd("pkg install python git gh && gh auth login && gh auth setup-git")}
-        <p class="muted">Laptop or server (Arch shown; use your system's installer):</p>${cmd("sudo pacman -S --needed python git github-cli && gh auth login && gh auth setup-git")}</li>
-      <li><b>Download the runner.</b>${cmd(`curl -fsSL ${url} -o ~/taskhub_runner.py`)}</li>
-      <li><b>Set it up.</b> It asks for a device name and the pairing code above.${cmd(`python3 ~/taskhub_runner.py setup --repo ${s.owner}/${s.repo}`)}</li>
-      <li><b>Start it.</b>${cmd("python3 ~/taskhub_runner.py run")}
-        <p class="muted">To keep it running after restarts:</p>${cmd("python3 ~/taskhub_runner.py install-service")}</li>
-    </ol>
-    <p class="muted">Each device keeps its own list of allowed actions in <code>~/.config/taskhub-runner/actions.toml</code>. Add SSH commands there to reach your servers. The app can only press those buttons; it can never send a command of its own.</p>`;
+      <li><b>Get that computer ready.</b>
+        <p class="muted">It needs Python, git and GitHub's command-line tool, signed in. Once per computer.</p>
+        <details class="adv"><summary>Show the commands</summary>
+          <p class="muted">Ubuntu or Debian</p>${copyLine("sudo apt install -y python3 git gh && gh auth login && gh auth setup-git")}
+          <p class="muted">Arch</p>${copyLine("sudo pacman -S --needed python git github-cli && gh auth login && gh auth setup-git")}
+          <p class="muted">Mac, with Homebrew</p>${copyLine("brew install python git gh && gh auth login && gh auth setup-git")}
+          <p class="muted">A phone, inside Termux</p>${copyLine("pkg install python git gh && gh auth login && gh auth setup-git")}</details></li>
+      <li><b>Paste this one command there.</b>
+        <p class="muted">It asks one thing, a name for that computer. Press Enter to accept its suggestion.</p>
+        ${copyLine(install.replace(pairingCode(), "••••••••"), install)}
+        <p class="muted">The command carries this hub's device password, so paste it only into computers that are yours.</p></li>
+      <li><b>It shows up here within a minute.</b>
+        <div class="btn-row"><button type="button" class="btn sm" data-hub="refresh-devices" ${state.loading ? "disabled" : ""}>${ic("refresh")}${state.loading ? "Checking…" : "Check now"}</button></div></li>
+    </ol>${brief ? "" : `
+    <p class="muted">Each computer keeps its own list of allowed actions in <code>~/.config/taskhub-runner/actions.toml</code>. Add SSH commands there to reach other servers. The hub can only press those buttons; it can never send a command of its own.</p>`}`;
+  }
+  // Settings: the one place the device password can be copied from or replaced.
+  function passwordHTML() {
+    const code = pairingCode();
+    if (!code) return needsPassword() ? linkHTML() : `<p class="muted">Nothing to do here yet. A device password is made the first time you add a computer.</p>`;
+    return `<p class="muted">Your computers only obey this hub because it knows this password. To use the hub from another phone or browser, copy it here and paste it there.</p>
+      <div class="copy-line"><code>${"•".repeat(16)}</code><button type="button" class="btn sm" data-hub="copy" data-text="${esc(code)}">${ic("copy")}Copy</button></div>
+      <details class="adv"><summary>Use the password from another device instead</summary>
+        <div class="copy-line"><input class="input" data-pair type="password" placeholder="Device password" autocomplete="off" aria-label="Device password" /><button type="button" class="btn" data-hub="pair-enter">Use it</button></div></details>`;
   }
 
-  function phoneHTML() {
+  // Setting up this phone is three things in a fixed order. `stage` names the first one
+  // that is still open; "done" means an action has actually run here.
+  function phoneSteps() {
+    if (!phone) return { stage: "loading", html: `<p class="muted">Checking this phone…</p>` };
     const t = phone.termux, ready = phoneReady();
-    const cmd = (text) => `<div class="copy-line"><code>${esc(text)}</code><button class="btn sm" data-hub="copy" data-text="${esc(text)}">${ic("copy")}Copy</button></div>`;
-    const last = activity.find((e) => e.device === phone.name);
-    // Setup is three things in a fixed order. They stay on screen, ticked off one by
-    // one, until an action has actually run here; after that they only get in the way.
-    const worked = activity.some((e) => e.local && e.status === "ok");
+    const cmd = copyLine;
+    const worked = ready && activity.some((e) => e.local && e.status === "ok");
     const fdroid = "https://f-droid.org/packages/com.termux/";
     const step = (done, title, body) => `<li class="${done ? "done" : ""}"><b>${done ? ic("check") : ""}${title}</b>${done ? "" : body}</li>`;
     let one;
     if (!t.installed) {
       one = step(false, "Install Termux", `<p class="muted">Actions on this phone run inside Termux. Get it from F-Droid, not from the Play Store: the Play Store version can't take commands from other apps.</p>
-        <div class="btn-row"><button class="btn sm primary" data-hub="open-url" data-url="${fdroid}">Get Termux</button><button class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`);
+        <div class="btn-row"><button type="button" class="btn sm" data-hub="open-url" data-url="${fdroid}">Get Termux</button><button type="button" class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`);
     } else if (!t.supported) {
       one = step(false, "Replace this Termux", `<p class="status bad">The Termux on this phone is the Play Store version${t.version ? ` (${esc(t.version)})` : ""}. It has no way for other apps to run commands, which is why Android has nothing to allow and nothing in Settings.</p>
         <p class="muted">Uninstall it, then install the one from F-Droid. Uninstalling erases the files and packages inside Termux, so copy out anything you need first.</p>
-        <div class="btn-row"><button class="btn sm primary" data-hub="open-url" data-url="${fdroid}">Get Termux from F-Droid</button><button class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`);
+        <div class="btn-row"><button type="button" class="btn sm" data-hub="open-url" data-url="${fdroid}">Get Termux from F-Droid</button><button type="button" class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`);
     } else one = step(true, "Termux is installed", "");
     const canAsk = t.installed && t.supported;
     const two = step(t.permitted, t.permitted ? "TaskHub may use Termux" : "Let TaskHub use Termux", !canAsk ? "" : phoneBlocked
       ? `<p class="muted">Android has stopped asking because it was refused before. Open TaskHub's page in Android's settings, then: <b>Permissions</b>, <b>Additional permissions</b> at the bottom, <b>Run commands in Termux environment</b>, <b>Allow</b>.</p>
-        <div class="btn-row"><button class="btn sm primary" data-hub="phone-settings">Open that page</button><button class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`
-      : `<p class="muted">Android will ask once. Choose Allow.</p><div class="btn-row"><button class="btn sm primary" data-hub="phone-grant">Allow</button></div>`);
-    const three = step(false, "Turn on one setting in Termux", !t.permitted ? "" : `<p class="muted">Copy this, open Termux, paste it and press Enter. Then come back and press an action below.</p>${cmd(TERMUX_SETUP)}
-        <div class="btn-row"><button class="btn sm" data-hub="phone-termux">Open Termux</button></div>`);
-    const notice = worked && ready ? "" : `<ol class="steps setup">${one}${two}${three}</ol>`;
+        <div class="btn-row"><button type="button" class="btn sm" data-hub="phone-settings">Open that page</button><button type="button" class="btn sm ghost" data-hub="phone-refresh">Check again</button></div>`
+      : `<p class="muted">Android will ask once. Choose Allow.</p><div class="btn-row"><button type="button" class="btn sm" data-hub="phone-grant">Allow</button></div>`);
+    const three = step(worked, worked ? "Termux takes commands from TaskHub" : "Turn on one setting in Termux", !t.permitted ? "" : `<p class="muted">Copy this, open Termux, paste it and press Enter. Then come back here.</p>${cmd(TERMUX_SETUP)}
+        <div class="btn-row"><button type="button" class="btn sm" data-hub="phone-termux">Open Termux</button></div>`);
+    const stage = !t.installed ? "install" : !t.supported ? "replace" : !t.permitted ? (phoneBlocked ? "blocked" : "allow") : worked ? "done" : "setting";
+    return { stage, fdroid, html: `<ol class="steps setup">${one}${two}${three}</ol>` };
+  }
+  // Runs the first action that needs no input, as a check that everything is in place.
+  async function testPhone() {
+    const a = phone?.actions.find((x) => !(x.params || []).length);
+    if (!a) throw new Error("This phone has no action to try. Add one under Devices.");
+    return runAction(phone.name, a.id, {});
+  }
+  async function grantPhone() {
+    try { const r = await call("phone.grant"); phoneBlocked = Boolean(r && r.blocked); }
+    catch (err) { toast(err.message); }
+    await loadPhone();
+  }
+
+  function phoneHTML() {
+    const ready = phoneReady();
+    const cmd = copyLine;
+    const last = activity.find((e) => e.device === phone.name);
+    const steps = phoneSteps();
+    const worked = steps.stage === "done";
+    const notice = worked ? "" : steps.html;
     const buttons = phone.actions.length
       ? phone.actions.map((a) => `<button class="btn act" data-hub="run" data-device="${esc(phone.name)}" data-action="${esc(a.id)}" ${ready ? "" : "disabled"}>${ic("terminal")}${esc(a.label)}${a.params?.length ? "…" : ""}</button>`).join("")
       : `<span class="muted">No actions yet. Add one to get a button here.</span>`;
@@ -352,32 +410,22 @@ export function createHub(app) {
         <button class="btn sm ghost" data-hub="phone-edit">${ic("terminal")}Edit actions</button></div>
       ${notice}<div class="act-grid">${buttons}</div>
       ${last ? `<div class="last">${entryHTML(last, { open: true, withDevice: false })}</div>` : ""}
-      <details class="adv"><summary>${worked && ready ? "Setup and servers" : "Reaching a server"}</summary>
-        ${worked && ready ? `<p class="muted">If actions stop working after reinstalling Termux, run this once in Termux:</p>${cmd(TERMUX_SETUP)}` : ""}
+      <details class="adv"><summary>${worked ? "Setup and servers" : "Reaching a server"}</summary>
+        ${worked ? `<p class="muted">If actions stop working after reinstalling Termux, run this once in Termux:</p>${cmd(TERMUX_SETUP)}` : ""}
         <p class="muted">To reach a server, add an action such as <code>ssh myserver uptime</code>. It uses the SSH keys you already have in Termux.</p></details></div>`;
   }
 
   function devicesHTML() {
     const mine = phone ? phoneHTML() : "";
-    if (!app.configured()) return mine + needConnect(phone ? "Your laptop and servers talk to the app through your private repo." : "Devices talk to the app through your private repo.");
-    const code = pairingCode();
-    const pairing = code
-      ? `<div class="panel"><div class="panel-head"><div class="tile">${ic("key")}</div><div class="grow"><b>Pairing code</b>
-          <span class="muted">Every request is signed with this. Enter the same code on each device and in each browser you use.</span></div></div>
-          <div class="copy-line"><code>${esc(code.slice(0, 6))}${"•".repeat(14)}</code>
-            <button class="btn sm" data-hub="copy" data-text="${esc(code)}">${ic("copy")}Copy</button>
-            <button class="btn sm ghost danger" data-hub="pair-forget">Forget</button></div></div>`
-      : `<div class="panel"><div class="panel-head"><div class="tile">${ic("key")}</div><div class="grow"><b>Pair this browser</b>
-          <span class="muted">A pairing code is a secret shared by the app and your devices. Without it, nobody can run anything, even with access to your repo.</span></div></div>
-          <div class="btn-row"><button class="btn primary" data-hub="pair-new">Create a pairing code</button><span class="muted">or paste the one you already use:</span></div>
-          <div class="copy-line"><input class="input" id="pairInput" type="password" placeholder="Existing pairing code" autocomplete="off" />
-            <button class="btn" data-hub="pair-enter">Use it</button></div></div>`;
+    if (!app.configured()) return mine + needConnect(phone ? "Your laptop and servers reach the hub through your private storage." : "Your computers reach the hub through your private storage.");
+    const code = ensureCode();
+    const pairing = needsPassword() ? `<div class="panel"><div class="panel-head"><div class="tile">${ic("key")}</div><div class="grow"><b>Link this ${isNative() ? "phone" : "browser"} to your computers</b></div></div>${linkHTML()}</div>` : "";
 
     let list;
     if (state.error) list = `<p class="status bad">${esc(state.error)}</p>`;
     else if (!devices.length) {
       list = `<div class="panel center"><div class="orb">${ic("monitor")}</div><h2>${state.loading ? "Looking for devices…" : "No devices yet"}</h2>
-        <p class="muted">A device shows up here once its runner has started. ${code ? "Follow the steps below on your laptop, phone or server." : "Create a pairing code first."}</p></div>`;
+        <p class="muted">A computer shows up here about a minute after you run the command below on it.</p></div>`;
     } else {
       list = devices.map((d) => {
         const online = isOnline(d);
@@ -396,7 +444,7 @@ export function createHub(app) {
     return `${mine}${pairing}
       <div class="section-head"><h2>${phone ? "Other devices" : "Your devices"}</h2><button class="btn sm ghost" data-hub="go" data-view="activity">${ic("activity")}Activity</button><button class="btn sm ghost" data-hub="refresh-devices" ${state.loading ? "disabled" : ""}>${ic("refresh")}${state.loading ? "Checking…" : "Refresh"}</button></div>
       ${list}
-      <details class="panel fold" ${devices.length ? "" : "open"}><summary><b>Add a device</b>${ic("chevron")}</summary>${setupHTML()}</details>`;
+      <details class="panel fold" ${devices.length ? "" : "open"}><summary><b>Add a computer or server</b>${ic("chevron")}</summary>${addDeviceHTML()}</details>`;
   }
 
   // ---------- Activity ----------
@@ -412,28 +460,40 @@ export function createHub(app) {
   }
 
   // ---------- Connections ----------
-  function connectionsHTML() {
-    const s = app.settings(), m = app.meta(), on = app.configured();
-    const row = (icon, name, detail, status, button) => `<div class="conn-row">
+  const row = (icon, name, detail, status, button) => `<div class="conn-row">
       <div class="tile">${ic(icon)}</div>
       <div class="grow"><b>${esc(name)}</b><span class="muted">${esc(detail)}</span></div>
       ${status ? `<span class="pill-status ${status[0]}"><span class="dot"></span>${esc(status[1])}</span>` : ""}
       ${button || ""}</div>`;
-    const btn = (label, attrs) => `<button class="btn sm" ${attrs}>${esc(label)}</button>`;
-    const ingest = on && m.ingestLastRun;
-    const claudeStatus = ingest ? ["good", `Checked ${friendlyDateTime(m.ingestLastRun)}`] : ["", "Not turned on"];
-    const claudeBtn = btn(ingest ? "Details" : "Turn on", 'data-hub="settings"');
-    const nchat = ([id, name, canList]) => row("message", name,
+  const btn = (label, attrs) => `<button type="button" class="btn sm" ${attrs}>${esc(label)}</button>`;
+  const nchat = ([id, name, canList]) => row("message", name,
       signedIn[id] ? "Signed in on this phone" : id === "gemini" ? "Google may refuse to sign in inside an app. If it does, share the chat from the Gemini app." : "Sign in once. Your session stays on this phone.",
       signedIn[id] ? ["good", "Signed in"] : null,
-      `<span class="row-btns">${signedIn[id] && canList ? btn("Recent chats", `data-hub="conn-list" data-service="${id}" data-label="${name}"`) : ""}${btn(signedIn[id] ? "Open" : "Sign in", `data-hub="conn-open" data-service="${id}"`)}${signedIn[id] ? `<button class="btn sm ghost" data-hub="conn-out" data-service="${id}" data-label="${name}">Sign out</button>` : ""}</span>`);
+      `<span class="row-btns">${signedIn[id] && canList ? btn("Recent chats", `data-hub="conn-list" data-service="${id}" data-label="${name}"`) : ""}${btn(signedIn[id] ? "Open" : "Sign in", `data-hub="conn-open" data-service="${id}"`)}${signedIn[id] ? `<button type="button" class="btn sm ghost" data-hub="conn-out" data-service="${id}" data-label="${name}">Sign out</button>` : ""}</span>`);
+  const mailStatus = () => (app.configured() && app.meta().ingestLastRun ? ["good", `Checked ${friendlyDateTime(app.meta().ingestLastRun)}`] : ["", "Not turned on"]);
+  // The guided setup's Accounts page: the same rows as Connections, fewer of them.
+  function accountsHTML() {
+    const mail = row("mail", "Gmail, Calendar and meetings", "Your Claude app reads them on a schedule and puts what needs you into Review", mailStatus(),
+      btn(app.meta().ingestLastRun ? "Details" : "How to turn on", 'data-hub="settings" data-focus="ingestStatus"'));
+    return isNative()
+      ? `<div class="panel list">${SERVICES.filter(([id]) => id !== "gemini").map(nchat).join("")}${mail}</div>
+         <p class="muted note">Sign in yourself on each one you want. The session stays on this phone. Later, open a chat there and press <b>Pull tasks from this chat</b>.</p>`
+      : `<div class="panel list">${mail}</div>
+         <p class="muted note">Signing in to Claude or ChatGPT works in the Android app. In a browser you can paste a chat or open an export from Connections.</p>`;
+  }
+
+  function connectionsHTML() {
+    const s = app.settings(), m = app.meta(), on = app.configured();
+    const ingest = on && m.ingestLastRun;
+    const claudeStatus = mailStatus();
+    const claudeBtn = btn(ingest ? "Details" : "Turn on", 'data-hub="settings"');
     const chat = (name, hasExport) => row("message", name, hasExport ? "Paste a chat, or open the file from its data export" : "Share a chat from its phone app, or paste it in", null,
       (hasExport ? btn("Import export", `data-hub="import-chat" data-label="${name}"`) : "") + btn("Paste a chat", `data-hub="paste-chat" data-label="${name}"`));
 
     return `
       <div class="section-head"><h2>Storage</h2></div>
       <div class="panel list">${row("github", "GitHub", on ? `${s.owner}/${s.repo} · ${m.private === false ? "public" : "private"} repo` : "Holds your tasks and links your devices",
-        on ? ["good", "Connected"] : ["", "Not connected"], btn(on ? "Manage" : "Connect", 'data-hub="settings"'))}</div>
+        on ? ["good", "Connected"] : ["", "Not connected"], btn(on ? "Manage" : "Connect", on ? 'data-hub="settings"' : 'data-hub="setup" data-page="storage"'))}</div>
 
       ${on ? `<div class="panel list">${row("inbox", "GitHub issues and review requests",
         s.githubInbox ? (m.ghInboxError || (m.ghInboxAt ? `Checked ${ago(new Date(m.ghInboxAt).toISOString())}. New ones appear in Review.` : "Checking…")) : "Issues assigned to you and pull requests waiting for your review become suggestions",
@@ -465,7 +525,7 @@ export function createHub(app) {
       <div class="section-head"><h2>Devices</h2></div>
       <div class="panel list">
         ${allDevices().map((d) => row(deviceIcon(d), d.name, `${d.platform || "Device"} · ${plural(d.actions.length, "action")}`, isOnline(d) ? ["good", d.local ? "This device" : "Online"] : ["", `Seen ${ago(d.last_seen)}`], btn("Open", 'data-hub="go" data-view="devices"'))).join("")}
-        ${row("plus", "Add a device", "Your laptop, your phone through Termux, or a server", null, btn("Set up", 'data-hub="go" data-view="devices"'))}
+        ${row("plus", "Add a computer or server", "One command on that machine", null, btn("Set up", 'data-hub="setup" data-page="computers"'))}
       </div>`;
   }
 
@@ -490,10 +550,10 @@ export function createHub(app) {
       ${all.length
         ? `<div class="dev-list">${all.map((d) => `<span class="pill-status ${isOnline(d) ? "good" : ""}"><span class="dot"></span>${esc(d.name)}</span>`).join("")}</div>
            ${quick.length ? `<div class="act-grid">${quick.map(({ d, a }) => `<button class="btn act" data-hub="run" data-device="${esc(d.name)}" data-action="${esc(a.id)}">${ic("terminal")}${esc(a.label)} <span class="muted">${esc(d.name)}</span></button>`).join("")}</div>` : ""}`
-        : `<p class="muted">Run things on your laptop, your phone or your servers from here. <a href="#" data-hub="go" data-view="devices">Set up a device</a></p>`}
+        : `<p class="muted">Run things on your laptop, your phone or your servers from here. <a href="#" data-hub="setup" data-page="computers">Add a computer</a></p>`}
       ${activity.length ? `<div class="last">${activity.slice(0, 2).map((e) => entryHTML(e)).join("")}</div>` : ""}</div>`;
 
-    return `<button class="ask-bar" data-hub="go" data-view="assistant">${ic("sparkles")}<span>Ask the assistant, or tell it what to do</span>${ic("chevron")}</button>
+    return `${app.setupCard?.() || ""}<button class="ask-bar" data-hub="go" data-view="assistant">${ic("sparkles")}<span>Ask the assistant, or tell it what to do</span>${ic("chevron")}</button>
       <div class="home-grid">
         ${card("today", "sun", "Today", String(due.length), due.length ? (overdue ? `${overdue} overdue` : "due today") : "nothing due", titles(due, 3))}
         ${card("review", "inbox", "Review", String(review.length), review.length ? "waiting for you" : "all caught up", titles(review, 3))}
@@ -514,9 +574,9 @@ export function createHub(app) {
       case "copy": toast((await copyText(d.text)) ? "Copied" : "Couldn't copy. Your browser blocked clipboard access."); break;
       case "open-url": call("openUrl", { url: d.url }).catch((err) => toast(err.message)); break;
       case "phone-refresh": loadPhone(); break;
-      case "phone-grant":
-        call("phone.grant").then((r) => { phoneBlocked = Boolean(r && r.blocked); return loadPhone(); }, (err) => { toast(err.message); loadPhone(); });
-        break;
+      case "phone-grant": grantPhone(); break;
+      case "setup": app.openSetup(d.page); break;
+      case "setup-hide": app.hideSetupCard(); refresh(); break;
       case "phone-settings": call("phone.appSettings").catch((err) => toast(err.message)); break;
       case "phone-termux": call("phone.openTermux").catch((err) => toast(err.message)); break;
       case "phone-edit": editPhone(); break;
@@ -525,16 +585,12 @@ export function createHub(app) {
         if (confirm(`Sign out of ${d.label} in TaskHub? This removes its session from this app only.`)) call("connector.signOut", { service: d.service }).then(loadSignedIn, (err) => toast(err.message));
         break;
       case "conn-list": listChats(d.service, d.label, el); break;
-      case "pair-new": localStorage.setItem(LS_KEY, newPairingCode()); toast("Pairing code created. Copy it into your device's setup."); refresh(); break;
       case "pair-enter": {
-        const v = $("#pairInput").value.trim();
-        if (v.length < 20) { toast("That code looks too short."); break; }
-        localStorage.setItem(LS_KEY, v); toast("Pairing code saved in this browser."); refresh();
+        const v = el.closest(".copy-line").querySelector("[data-pair]").value.trim();
+        if (v.length < 20) { toast("That looks too short to be the device password."); break; }
+        localStorage.setItem(LS_KEY, v); toast("Linked. You can press your computers' buttons from here now."); refresh();
         break;
       }
-      case "pair-forget":
-        if (confirm("Forget the pairing code in this browser? Your devices keep theirs; you can paste it back in later.")) { localStorage.removeItem(LS_KEY); refresh(); }
-        break;
       case "refresh-devices": loadDevices(true); break;
       case "inbox-toggle": {
         const s = app.settings();
@@ -662,6 +718,11 @@ export function createHub(app) {
     // For the assistant (release 2): what exists and how to run it.
     listDevices: () => allDevices().map((d) => ({ name: d.name, online: isOnline(d), actions: d.actions.map(({ run, ...a }) => a) })),
     isPaired: () => Boolean(pairingCode()) || phoneReady(),
+    // For the guided setup and Settings.
+    handleClick: onClick, phoneSteps, testPhone, grantPhone, addDeviceHTML, installCommand, accountsHTML, passwordHTML,
+    computers: () => devices.map((d) => ({ name: d.name, online: isOnline(d) })),
+    anySignedIn: () => Object.values(signedIn).some(Boolean),
+    load: () => { loadPhone(); loadSignedIn(); loadDevices(true); },
     checkGithubInbox,
     statusText,
     recentActivity: (n) => activity.slice(0, n).map((e) => ({ device: e.device, action: e.action, label: e.label, status: e.status, when: e.finished || e.created, output: (e.output || "").slice(0, 600) })),
