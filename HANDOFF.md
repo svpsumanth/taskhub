@@ -366,11 +366,17 @@ visible name should change; keep the package id and repo names.
   browser has no password, Devices asks for it instead of making a new one.
   Settings → Device password copies or replaces it. The runner is unchanged
   apart from one message.
-- **Look.** Ink on paper: warm neutral palette, ink for the main action, one
-  green for links and good states, serif titles (system serif stack),
-  monospace small-caps labels, flat hairline cards, 4 to 10 px corners. All
-  colours are variables at the top of `style.css`; `--on-accent` is the text
-  colour on an ink button. Icons, manifest and Android colours match.
+- **Look.** Restyled twice in this session after the user said the first two
+  attempts looked AI-made (white and violet; then beige with serif titles and
+  monospace capitals). Current look: one bundled typeface (IBM Plex Sans and
+  Mono, OFL, in `fonts/` with the licence), flat grey layers instead of
+  outlined cards, square corners (`--r: 2px`), large regular-weight headings,
+  plain sentence-case labels, filled inputs with a bottom rule, one green
+  (`--accent`) for actions and good states, the setup footer as flush
+  full-height buttons. All colours are variables at the top of `style.css`.
+  Do not bring back gradients, pills, icon boxes, uppercase tracked labels,
+  big stat numbers or centred empty states. The user was asked to name an app
+  whose look they like and has not answered.
 - **Tested.** Browser: the whole setup on the web page and on the fake-phone
   page, light, dark and 375 px wide, against a stand-in GitHub
   (`_test/fake_github.js`, `_web_test.html`, `_native_test.html`; all three
@@ -381,7 +387,9 @@ visible name should change; keep the package id and repo names.
   upgrade over the previous build keeps data. Not tested: connecting real
   GitHub from the setup page in the app, Google sign-in, a real phone, the
   install command on a real machine (`install-service` was never run).
-- App version is 0.2.0 (versionCode 2), same debug key as 0.1.0.
+- App version is 0.3.0 (versionCode 3), same debug key as 0.1.0 and 0.2.0.
+  The fonts are copied into the app by the `fonts/**` entry in
+  `android/app/build.gradle.kts` and cached by `sw.js`.
 
 ### Next
 1. Install the APK on the user's phone and try Termux, a chat-site sign-in and

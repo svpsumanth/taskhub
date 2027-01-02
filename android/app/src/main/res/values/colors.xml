@@ -1,5 +1,5 @@
 <resources>
-    <color name="page">#F4F2EC</color>
-    <color name="ink">#1A1916</color>
-    <color name="accent">#1A1916</color>
+    <color name="page">#FFFFFF</color>
+    <color name="ink">#161616</color>
+    <color name="accent">#0B6B57</color>
 </resources>

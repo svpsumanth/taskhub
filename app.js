@@ -841,7 +841,7 @@ function applyTheme(mode) {
   if (mode === "light" || mode === "dark") { document.documentElement.dataset.theme = mode; localStorage.setItem(LS_THEME, mode); }
   else { delete document.documentElement.dataset.theme; localStorage.removeItem(LS_THEME); }
   const dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  for (const m of $$('meta[name="theme-color"]')) m.content = dark ? "#121311" : "#f4f2ec";
+  for (const m of $$('meta[name="theme-color"]')) m.content = dark ? "#161616" : "#ffffff";
   if (isNative()) call("ui.theme", { dark }).catch(() => {});
 }
 
